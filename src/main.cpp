@@ -9,6 +9,7 @@
 
 #include "renderer/Shader.h"
 #include "core/Camera.h"
+#include "geometry/Mesh.h"
 
 static const char* kVertexSrc = R"(
 #version 330 core
@@ -33,14 +34,14 @@ void main() {
 )";
 
 // 정점 4개 (사각형 모서리) + 인덱스 6개 (삼각형 2장)
-static const float kVertices[] = {
-    -0.5f,  0.5f, 0.0f,  // 0: 좌상단
-     0.5f,  0.5f, 0.0f,  // 1: 우상단
-     0.5f, -0.5f, 0.0f,  // 2: 우하단
-    -0.5f, -0.5f, 0.0f,  // 3: 좌하단
+static const std::vector<Vertex> kVertices = {
+    {{-0.5f,  0.5f, 0.0f}},  // 0: 좌상단
+    {{ 0.5f,  0.5f, 0.0f}},  // 1: 우상단
+    {{ 0.5f, -0.5f, 0.0f}},  // 2: 우하단
+    {{-0.5f, -0.5f, 0.0f}},  // 3: 좌하단
 };
 
-static const unsigned int kIndices[] = {
+static const std::vector<unsigned int> kIndices = {
     0, 1, 2,
     2, 3, 0,
 };
@@ -96,22 +97,7 @@ int main() {
     glfwSetCursorPosCallback(window, mouseCallback);
 
     Shader shader(kVertexSrc, kFragmentSrc);
-
-    unsigned int VAO, VBO, EBO;
-    glGenVertexArrays(1, &VAO);
-    glGenBuffers(1, &VBO);
-    glGenBuffers(1, &EBO);
-
-    glBindVertexArray(VAO);
-
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(kVertices), kVertices, GL_STATIC_DRAW);
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(kIndices), kIndices, GL_STATIC_DRAW);
-
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
+    Mesh mesh(kVertices, kIndices);
 
     // Projection: 원근 투영, 시야각 45도, 창 비율(1280:720)
     glm::mat4 projection = glm::perspective(glm::radians(45.0f), 1280.0f / 720.0f, 0.1f, 100.0f);
@@ -143,16 +129,11 @@ int main() {
         shader.setMat4("view", camera.viewMatrix());
         shader.setMat4("projection", projection);
 
-        glBindVertexArray(VAO);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+        mesh.draw();
 
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
-
-    glDeleteVertexArrays(1, &VAO);
-    glDeleteBuffers(1, &VBO);
-    glDeleteBuffers(1, &EBO);
 
     glfwDestroyWindow(window);
     glfwTerminate();

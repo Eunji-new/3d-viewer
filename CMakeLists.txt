@@ -28,6 +28,7 @@ add_executable(viewer
   src/main.cpp
   src/renderer/Shader.cpp
   src/core/Camera.cpp
+  src/geometry/Mesh.cpp
 )
 
 target_link_libraries(viewer PRIVATE glfw glm::glm)

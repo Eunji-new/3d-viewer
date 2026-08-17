@@ -28,6 +28,11 @@ C++ 대용량 3D Viewer, 0~6개월 로드맵의 실습 프로젝트.
 - [x] 마우스로 시선 회전 (yaw/pitch → front 벡터, pitch ±89도 clamp)
 - [x] `GLFW_CURSOR_DISABLED`로 FPS 스타일 마우스 캡처, ESC로 종료
 
+## 5주차: Mesh 자료구조
+- [x] `src/geometry/Mesh` — 정점/인덱스 + VAO/VBO/EBO + draw()를 캡슐화한 클래스 (RAII로 생성/소멸 자동 관리)
+- [x] `Vertex` 구조체로 정점 데이터에 의미 부여 (추후 normal/uv 확장 대비)
+- [x] `main.cpp`에서 수동 VAO/VBO/EBO 코드를 `Mesh` 사용으로 교체
+
 ## 조작법
 - `W` `A` `S` `D` — 이동
 - 마우스 — 시선 회전
