@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>OpenGL → GPU 렌더링 파이프라인 정리</title>
+<style>
+  :root {
+    --bg: #f3ede0;
+    --bg-elevated: #ece2cd;
+    --grid: rgba(28,60,94,0.08);
+    --ink: #1c3c5e;
+    --ink-dim: rgba(28,60,94,0.7);
+    --ink-faint: rgba(28,60,94,0.45);
+    --rule: rgba(28,60,94,0.22);
+    --cpu: #a85f16;
+    --cpu-soft: rgba(168,95,22,0.13);
+    --gpu: #1f7f93;
+    --gpu-soft: rgba(31,127,147,0.13);
+    --card-bg: rgba(28,60,94,0.035);
+    --card-border: rgba(28,60,94,0.2);
+    --code-bg: rgba(28,60,94,0.05);
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Consolas, monospace;
+    --font-sans: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d2440;
+      --bg-elevated: #163257;
+      --grid: rgba(234,244,251,0.07);
+      --ink: #eef4fb;
+      --ink-dim: rgba(238,244,251,0.68);
+      --ink-faint: rgba(238,244,251,0.42);
+      --rule: rgba(238,244,251,0.2);
+      --cpu: #e0954f;
+      --cpu-soft: rgba(224,149,79,0.16);
+      --gpu: #6fd3e6;
+      --gpu-soft: rgba(111,211,230,0.15);
+      --card-bg: rgba(255,255,255,0.035);
+      --card-border: rgba(238,244,251,0.18);
+      --code-bg: rgba(255,255,255,0.04);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #0d2440;
+    --bg-elevated: #163257;
+    --grid: rgba(234,244,251,0.07);
+    --ink: #eef4fb;
+    --ink-dim: rgba(238,244,251,0.68);
+    --ink-faint: rgba(238,244,251,0.42);
+    --rule: rgba(238,244,251,0.2);
+    --cpu: #e0954f;
+    --cpu-soft: rgba(224,149,79,0.16);
+    --gpu: #6fd3e6;
+    --gpu-soft: rgba(111,211,230,0.15);
+    --card-bg: rgba(255,255,255,0.035);
+    --card-border: rgba(238,244,251,0.18);
+    --code-bg: rgba(255,255,255,0.04);
+  }
+
+  :root[data-theme="light"] {
+    --bg: #f3ede0;
+    --bg-elevated: #ece2cd;
+    --grid: rgba(28,60,94,0.08);
+    --ink: #1c3c5e;
+    --ink-dim: rgba(28,60,94,0.7);
+    --ink-faint: rgba(28,60,94,0.45);
+    --rule: rgba(28,60,94,0.22);
+    --cpu: #a85f16;
+    --cpu-soft: rgba(168,95,22,0.13);
+    --gpu: #1f7f93;
+    --gpu-soft: rgba(31,127,147,0.13);
+    --card-bg: rgba(28,60,94,0.035);
+    --card-border: rgba(28,60,94,0.2);
+    --code-bg: rgba(28,60,94,0.05);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+      var(--bg);
+    background-size: 28px 28px, 28px 28px, auto;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  /* ---------- title block ---------- */
+  .titleblock {
+    border: 1.5px solid var(--rule);
+    border-radius: 8px;
+    padding: 22px 26px 20px;
+    background: var(--bg-elevated);
+  }
+
+  .tb-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    flex-wrap: wrap;
+  }
+
+  h1 {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: clamp(1.5rem, 4vw, 2.05rem);
+    line-height: 1.28;
+    letter-spacing: -0.01em;
+    margin: 14px 0 10px;
+    text-wrap: balance;
+  }
+
+  .tb-sub {
+    margin: 0 0 16px;
+    max-width: 62ch;
+    color: var(--ink-dim);
+    font-size: 1rem;
+  }
+
+  .tb-legend {
+    display: flex;
+    gap: 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--rule);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .legend-item { display: flex; align-items: center; gap: 7px; color: var(--ink-dim); }
+  .legend-item i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .legend-item.cpu i { background: var(--cpu); }
+  .legend-item.gpu i { background: var(--gpu); }
+
+  /* ---------- sections ---------- */
+  section { margin-top: 44px; }
+
+  .text-col { max-width: 62ch; }
+
+  h2 {
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.005em;
+    margin: 0 0 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  h2::before {
+    content: "";
+    width: 18px;
+    height: 2px;
+    background: var(--ink-faint);
+    display: inline-block;
+    transform: translateY(-4px);
+  }
+
+  p { margin: 0 0 14px; color: var(--ink-dim); }
+  p:last-child { margin-bottom: 0; }
+  strong { color: var(--ink); font-weight: 600; }
+
+  .callout {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border-left: 3px solid var(--gpu);
+    background: var(--gpu-soft);
+    border-radius: 0 6px 6px 0;
+    font-size: 0.92rem;
+    color: var(--ink);
+  }
+
+  .analogy {
+    font-size: 0.9rem;
+    color: var(--ink-faint);
+    font-style: italic;
+    max-width: 62ch;
+    margin-top: 14px;
+  }
+
+  /* ---------- CPU vs GPU core compare ---------- */
+  .core-compare {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  .core-panel {
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 16px;
+    background: var(--card-bg);
+  }
+
+  .panel-tag {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    color: var(--ink-faint);
+  }
+
+  .cpu-panel .panel-tag { color: var(--cpu); }
+  .gpu-panel .panel-tag { color: var(--gpu); }
+
+  .cpu-cores {
+    margin-top: 12px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .core {
+    aspect-ratio: 1;
+    border: 1.5px solid var(--cpu);
+    border-radius: 5px;
+    background: var(--cpu-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 0.55rem;
+    letter-spacing: 0.04em;
+    color: var(--cpu);
+  }
+
+  .gpu-cores {
+    margin-top: 12px;
+    height: 108px;
+    border-radius: 5px;
+    border: 1px solid var(--card-border);
+    background-image:
+      linear-gradient(var(--gpu-soft) 1px, transparent 1px),
+      linear-gradient(90deg, var(--gpu-soft) 1px, transparent 1px);
+    background-size: 12px 12px;
+  }
+
+  .panel-caption {
+    margin: 12px 0 0;
+    font-size: 0.82rem;
+    color: var(--ink-faint);
+  }
+
+  .core-compare-vs {
+    align-self: center;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--ink-faint);
+    letter-spacing: 0.1em;
+  }
+
+  @media (max-width: 620px) {
+    .core-compare { grid-template-columns: 1fr; }
+    .core-compare-vs { display: none; }
+  }
+
+  /* ---------- pipeline diagrams ---------- */
+  .pipeline-scroll {
+    overflow-x: auto;
+    margin: 0 -4px;
+    padding: 4px;
+  }
+
+  .pipeline-row {
+    display: flex;
+    align-items: stretch;
+    min-width: max-content;
+  }
+
+  .stage {
+    flex: 0 0 152px;
+    border: 1.4px solid var(--card-border);
+    border-radius: 7px;
+    background: var(--card-bg);
+    padding: 12px 12px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .stage.cpu { border-color: var(--cpu); }
+  .stage.gpu { border-color: var(--gpu); }
+
+  .stage-tag {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+  }
+
+  .stage-title {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.86rem;
+    color: var(--ink);
+  }
+
+  .stage.cpu .stage-title { color: var(--cpu); }
+  .stage.gpu .stage-title { color: var(--gpu); }
+
+  .stage-desc {
+    font-size: 0.76rem;
+    color: var(--ink-dim);
+    line-height: 1.5;
+  }
+
+  .connector {
+    flex: 0 0 26px;
+    align-self: center;
+    height: 2px;
+    background: var(--rule);
+    position: relative;
+  }
+
+  .connector::after {
+    content: "";
+    position: absolute;
+    right: -1px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 5px solid transparent;
+    border-left-color: var(--rule);
+  }
+
+  .lanes {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 2px;
+  }
+
+  .lane {
+    height: 2px;
+    border-radius: 1px;
+    background: var(--gpu-soft);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .lane::after {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: -8px;
+    width: 6px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--gpu);
+    animation: lane-flow 2s linear infinite;
+  }
+
+  .lane:nth-child(1)::after { animation-delay: 0s; }
+  .lane:nth-child(2)::after { animation-delay: 0.45s; }
+  .lane:nth-child(3)::after { animation-delay: 0.9s; }
+  .lane:nth-child(4)::after { animation-delay: 1.35s; }
+
+  @keyframes lane-flow {
+    to { left: 100%; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lane::after { animation: none; left: 45%; }
+  }
+
+  .group-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  /* ---------- code ref ---------- */
+  .code-ref {
+    margin-top: 14px;
+    background: var(--code-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 7px;
+    overflow-x: auto;
+  }
+
+  .code-ref pre {
+    margin: 0;
+    padding: 14px 16px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.6;
+    color: var(--ink);
+    white-space: pre;
+  }
+
+  .code-ref .c { color: var(--ink-faint); }
+  .code-ref .gpu-call { color: var(--gpu); }
+
+  /* ---------- footer ---------- */
+  .tb-footer {
+    margin-top: 56px;
+    padding-top: 18px;
+    border-top: 1.5px solid var(--rule);
+    display: flex;
+    gap: 22px;
+    flex-wrap: wrap;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    letter-spacing: 0.03em;
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <header class="titleblock">
+    <div class="tb-row">
+      <span>3D VIEWER · 학습노트</span>
+      <span>SHEET 02 · GPU RENDERING PIPELINE</span>
+    </div>
+    <h1>OpenGL은 어떻게<br>GPU에 바로 명령을 내리는가</h1>
+    <p class="tb-sub">픽셀을 계산하는 건 CPU가 아니라 GPU다. 그 이유가 되는 코어 구조의 차이와, 명령 하나가 화면에 찍히기까지 거치는 전체 경로를 정리했다.</p>
+    <div class="tb-legend">
+      <span class="legend-item cpu"><i></i>CPU에서 실행</span>
+      <span class="legend-item gpu"><i></i>GPU에서 실행 · 병렬 처리</span>
+    </div>
+  </header>
+
+  <section class="text-col">
+    <h2>왜 GPU가 필요한가 — 코어 구조의 차이</h2>
+    <p>CPU는 코어가 적은 대신(보통 4~16개) 코어 하나가 매우 똑똑합니다. 조건 분기, 순차적 로직, 복잡한 명령어 처리에 강합니다. 반면 GPU는 코어가 수천~1만 개 이상 있지만, 코어 하나는 곱셈·덧셈 같은 <strong>단순한 연산만 반복</strong>합니다.</p>
+    <p>화면 하나를 그리는 작업은 수백만 개의 정점과 픽셀에 대해 <strong>똑같이 단순한 수학 연산을 반복</strong>하는 일입니다. 이건 GPU의 구조에 정확히 들어맞는 일이라, OpenGL은 이 작업을 CPU가 아닌 GPU에 통째로 넘겨버립니다.</p>
+  </section>
+
+  <section class="wide">
+    <div class="core-compare">
+      <div class="core-panel cpu-panel">
+        <span class="panel-tag">CPU</span>
+        <div class="cpu-cores">
+          <div class="core">CORE</div>
+          <div class="core">CORE</div>
+          <div class="core">CORE</div>
+          <div class="core">CORE</div>
+          <div class="core">CORE</div>
+          <div class="core">CORE</div>
+        </div>
+        <p class="panel-caption">코어 4~16개 · 복잡한 분기 처리에 최적화</p>
+      </div>
+      <div class="core-compare-vs">VS</div>
+      <div class="core-panel gpu-panel">
+        <span class="panel-tag">GPU</span>
+        <div class="gpu-cores"></div>
+        <p class="panel-caption">코어 수천 개 · 단순 연산의 대규모 병렬 처리</p>
+      </div>
+    </div>
+    <p class="analogy">비유하면, 요리사 6명이 각자 코스 요리 하나를 처음부터 끝까지 만드는 것(CPU)과, 요리사 2,000명이 각자 당근 한 조각씩만 써는 것(GPU)의 차이입니다. 정점 좌표 계산이나 픽셀 색상 계산은 후자에 훨씬 가깝습니다.</p>
+  </section>
+
+  <section class="text-col">
+    <h2>명령이 GPU까지 전달되는 경로</h2>
+    <p>여기서 흔한 오해가 하나 있습니다. <code>glClear()</code> 같은 OpenGL 함수 호출 자체는 사실 CPU에서 실행됩니다. 다만 이 함수가 하는 일은 "실제 계산"이 아니라 <strong>"무엇을 그릴지 명령을 기록하는 것"</strong>입니다. 진짜 계산은 그 명령이 GPU로 넘어간 뒤에 시작됩니다.</p>
+  </section>
+
+  <section class="wide">
+    <div class="group-label">명령 전달 경로</div>
+    <div class="pipeline-scroll">
+      <div class="pipeline-row">
+        <div class="stage cpu">
+          <span class="stage-tag">Step 1 · CPU</span>
+          <span class="stage-title">앱 코드</span>
+          <span class="stage-desc">main.cpp에서 glClear(), glDrawArrays() 같은 함수를 호출</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage cpu">
+          <span class="stage-tag">Step 2 · CPU</span>
+          <span class="stage-title">그래픽 드라이버</span>
+          <span class="stage-desc">호출을 GPU가 이해하는 명령으로 변환해 커맨드 버퍼에 기록</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage">
+          <span class="stage-tag">Step 3</span>
+          <span class="stage-title">버스로 전송</span>
+          <span class="stage-desc">PCIe(디스크리트) 또는 통합 메모리(Apple Silicon)로 커맨드 버퍼 전달</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage gpu">
+          <span class="stage-tag">Step 4 · GPU</span>
+          <span class="stage-title">커맨드 프로세서</span>
+          <span class="stage-desc">명령을 읽어 수천 개 코어에 작업을 분배, 병렬 실행 시작</span>
+        </div>
+      </div>
+    </div>
+    <p class="callout">이 지점부터 CPU는 손을 뗍니다. 실제 좌표 계산과 픽셀 색상 계산은 전부 GPU 내부에서 일어납니다.</p>
+  </section>
+
+  <section class="text-col">
+    <h2>GPU 내부: 렌더링 파이프라인</h2>
+    <p>커맨드 프로세서가 작업을 넘기면, 정점 데이터는 아래 단계를 순서대로 통과해 화면의 픽셀이 됩니다. 특히 Vertex Shader와 Fragment Shader는 정점 하나, 픽셀 하나가 서로 독립적이라 <strong>수천 개 코어가 동시에</strong> 처리합니다.</p>
+  </section>
+
+  <section class="wide">
+    <div class="group-label">정점 데이터 → 화면 픽셀</div>
+    <div class="pipeline-scroll">
+      <div class="pipeline-row">
+        <div class="stage gpu">
+          <span class="stage-tag">1 · 병렬</span>
+          <span class="stage-title">Vertex Shader</span>
+          <span class="stage-desc">정점마다 모델→월드→뷰→투영 좌표 변환</span>
+          <div class="lanes"><div class="lane"></div><div class="lane"></div><div class="lane"></div><div class="lane"></div></div>
+        </div>
+        <div class="connector"></div>
+        <div class="stage gpu">
+          <span class="stage-tag">2</span>
+          <span class="stage-title">Primitive Assembly</span>
+          <span class="stage-desc">정점들을 삼각형·선·점 단위로 묶음</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage gpu">
+          <span class="stage-tag">3</span>
+          <span class="stage-title">Clipping</span>
+          <span class="stage-desc">화면(뷰 프러스텀) 밖으로 벗어난 부분 잘라냄</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage gpu">
+          <span class="stage-tag">4</span>
+          <span class="stage-title">Rasterization</span>
+          <span class="stage-desc">삼각형을 픽셀 후보(프래그먼트)로 쪼개고 속성 보간</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage gpu">
+          <span class="stage-tag">5 · 병렬</span>
+          <span class="stage-title">Fragment Shader</span>
+          <span class="stage-desc">프래그먼트마다 텍스처·조명 반영해 최종 색 계산</span>
+          <div class="lanes"><div class="lane"></div><div class="lane"></div><div class="lane"></div><div class="lane"></div></div>
+        </div>
+        <div class="connector"></div>
+        <div class="stage gpu">
+          <span class="stage-tag">6</span>
+          <span class="stage-title">Per-Fragment Tests</span>
+          <span class="stage-desc">Depth·Stencil 테스트로 가려짐 판정, 블렌딩</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage gpu">
+          <span class="stage-tag">7</span>
+          <span class="stage-title">Framebuffer</span>
+          <span class="stage-desc">최종 픽셀 값이 기록되는, 화면에 표시될 이미지 버퍼</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="text-col recap">
+    <h2>지금 코드에 대입해보면</h2>
+    <p><code>src/main.cpp</code>는 아직 정점도 삼각형도 없이, 프레임버퍼 전체를 한 색으로 채우기만 합니다. 그래서 위 7단계 중 Vertex Shader와 Fragment Shader 단계를 사실상 건너뛰는 가장 단순한 경우입니다.</p>
+    <div class="code-ref">
+<pre><span class="c">// 정점·셰이더 없이 프레임버퍼를 통째로 채움</span>
+<span class="gpu-call">glClearColor</span>(0.1f, 0.1f, 0.12f, 1.0f);
+<span class="gpu-call">glClear</span>(GL_COLOR_BUFFER_BIT);
+
+<span class="c">// GPU가 다 그린 프레임버퍼를 실제 화면에 표시 (더블 버퍼링)</span>
+glfwSwapBuffers(window);</pre>
+    </div>
+    <p>이후 <code>src/geometry</code>, <code>src/renderer</code>에 정점 데이터와 셰이더 코드가 채워지면, 이때부터 위 파이프라인 7단계 전체가 실제로 작동하기 시작합니다.</p>
+  </section>
+
+  <div class="tb-footer">
+    <span>GLFW → 창 생성 · 입력 처리</span>
+    <span>OpenGL → GPU 명령 기록</span>
+    <span>GPU → 병렬 계산 + 프레임버퍼 출력</span>
+  </div>
+
+</div>
+</body>
+</html>

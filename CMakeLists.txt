@@ -19,6 +19,7 @@ FetchContent_MakeAvailable(glfw)
 
 add_executable(viewer
   src/main.cpp
+  src/renderer/Shader.cpp
 )
 
 target_link_libraries(viewer PRIVATE glfw)

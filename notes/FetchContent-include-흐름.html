@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>FetchContent → #include 검색 흐름 정리</title>
+<style>
+  :root {
+    --paper: #f6f4ee;
+    --paper-raised: #fbfaf6;
+    --ink: #1a2233;
+    --ink-muted: #5b6472;
+    --line: #dbd5c7;
+    --line-strong: #c7bfa9;
+    --accent: #b5471f;
+    --accent-ink: #6e2a10;
+    --accent-soft: #efdfcc;
+    --accent-2: #1c6e7a;
+    --accent-2-soft: #d9e9ea;
+    --code-bg: #1a2233;
+    --code-ink: #e9e6dc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #12161d;
+      --paper-raised: #171c24;
+      --ink: #e9e6dc;
+      --ink-muted: #97a0ac;
+      --line: #2a303c;
+      --line-strong: #3a4150;
+      --accent: #e08a4c;
+      --accent-ink: #ffd9b3;
+      --accent-soft: #3a2a1e;
+      --accent-2: #4fb8c4;
+      --accent-2-soft: #163338;
+      --code-bg: #0b0e13;
+      --code-ink: #d8e0e8;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #12161d; --paper-raised: #171c24; --ink: #e9e6dc; --ink-muted: #97a0ac;
+    --line: #2a303c; --line-strong: #3a4150; --accent: #e08a4c; --accent-ink: #ffd9b3;
+    --accent-soft: #3a2a1e; --accent-2: #4fb8c4; --accent-2-soft: #163338;
+    --code-bg: #0b0e13; --code-ink: #d8e0e8;
+  }
+  :root[data-theme="light"] {
+    --paper: #f6f4ee; --paper-raised: #fbfaf6; --ink: #1a2233; --ink-muted: #5b6472;
+    --line: #dbd5c7; --line-strong: #c7bfa9; --accent: #b5471f; --accent-ink: #6e2a10;
+    --accent-soft: #efdfcc; --accent-2: #1c6e7a; --accent-2-soft: #d9e9ea;
+    --code-bg: #1a2233; --code-ink: #e9e6dc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: -apple-system, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", system-ui, sans-serif;
+    line-height: 1.65;
+  }
+  main {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 48px 24px 96px;
+  }
+  h1 {
+    font-size: 1.6rem;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    color: var(--ink-muted);
+    font-size: 0.95rem;
+    margin-bottom: 36px;
+  }
+  h2 {
+    font-size: 1.15rem;
+    margin-top: 44px;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .flow {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 20px 0 8px;
+  }
+  .step {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    gap: 14px;
+    padding: 16px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .step:last-child { border-bottom: none; }
+  .num {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+  .step-title {
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .step-desc {
+    color: var(--ink-muted);
+    font-size: 0.93rem;
+  }
+  code, .code-inline {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    background: var(--accent-2-soft);
+    color: var(--accent-ink);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.88em;
+  }
+  pre {
+    background: var(--code-bg);
+    color: var(--code-ink);
+    padding: 16px 18px;
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.85rem;
+    line-height: 1.55;
+  }
+  pre code {
+    background: none;
+    color: inherit;
+    padding: 0;
+  }
+  .mini-code {
+    margin-top: 8px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .note {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    border-left: 3px solid var(--accent);
+    padding: 12px 16px;
+    border-radius: 6px;
+    font-size: 0.92rem;
+    margin: 16px 0;
+  }
+  .correction {
+    background: var(--accent-2-soft);
+    color: var(--accent-2);
+    border-left: 3px solid var(--accent-2);
+    padding: 12px 16px;
+    border-radius: 6px;
+    font-size: 0.92rem;
+    margin: 16px 0;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 0.9rem;
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  th {
+    color: var(--ink-muted);
+    font-weight: 600;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>FetchContent → #include 검색 흐름</h1>
+  <div class="subtitle">3D Viewer 프로젝트 · GLFW가 어떻게 다운로드되고, 어떻게 헤더가 찾아지는지</div>
+
+  <h2>전체 흐름</h2>
+  <div class="flow">
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <div class="step-title">선언 (FetchContent_Declare)</div>
+        <div class="step-desc">
+          <code>GIT_REPOSITORY https://github.com/glfw/glfw.git</code>, <code>GIT_TAG 3.4</code>로
+          "어디서 무엇을 받을지"만 등록. 이 시점엔 아직 아무 파일도 안 받아짐.
+        </div>
+        <pre class="mini-code"><code>FetchContent_Declare(
+  glfw
+  GIT_REPOSITORY https://github.com/glfw/glfw.git
+  GIT_TAG 3.4
+)</code></pre>
+      </div>
+    </div>
+    <div class="step">
+      <div class="num">2</div>
+      <div>
+        <div class="step-title">다운로드 (FetchContent_MakeAvailable)</div>
+        <div class="step-desc">
+          실제 <code>git clone</code> 실행 → 로컬에 <code>build/_deps/glfw-src/</code> 생성.
+          GLFW 자신의 <code>CMakeLists.txt</code>가 실행되면서 <code>glfw</code> 타겟과
+          <code>target_include_directories(glfw PUBLIC .../glfw-src/include)</code>가 선언됨.
+        </div>
+        <pre class="mini-code"><code>FetchContent_MakeAvailable(glfw)
+# → build/_deps/glfw-src/ 생성
+# GLFW 자체 CMakeLists.txt 안:
+target_include_directories(glfw PUBLIC .../glfw-src/include)</code></pre>
+      </div>
+    </div>
+    <div class="step">
+      <div class="num">3</div>
+      <div>
+        <div class="step-title">링크 선언 (target_link_libraries)</div>
+        <div class="step-desc">
+          <code>target_link_libraries(viewer PRIVATE glfw)</code> → "viewer가 glfw 타겟에 의존한다"고만 선언.
+          CMake가 glfw의 <code>PUBLIC</code> include 경로를 자동으로 viewer 쪽으로 전파.
+          이 시점에 컴파일 명령어에 <code>-I.../glfw-src/include</code>가 이미 박혀 들어감
+          — <code>main.cpp</code>를 읽기도 전에 준비 완료.
+        </div>
+        <pre class="mini-code"><code>target_link_libraries(viewer PRIVATE glfw)
+# 생성되는 컴파일 명령어에 자동 반영:
+# -I/.../build/_deps/glfw-src/include</code></pre>
+      </div>
+    </div>
+    <div class="step">
+      <div class="num">4</div>
+      <div>
+        <div class="step-title">헤더 검색 (#include &lt;GLFW/glfw3.h&gt;)</div>
+        <div class="step-desc">
+          꺾쇠괄호 include를 만나면 컴파일러가 미리 준비된 <code>-I</code> 검색 경로 목록을 순서대로 뒤짐.
+          <code>-I.../glfw-src/include</code> 안에서 <code>GLFW/glfw3.h</code>가 실제로 존재 → 읽어들임.
+        </div>
+        <pre class="mini-code"><code>// src/main.cpp
+#include &lt;GLFW/glfw3.h&gt;
+// → -I.../glfw-src/include/GLFW/glfw3.h 를 찾아 읽음</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="correction">
+    <strong>핵심 정정:</strong> <code>#include</code>가 <code>-I</code> 플래그를 "발동"시키는 게 아니다.
+    <code>-I</code> 플래그는 컴파일이 시작되는 순간 이미 명령어에 완성되어 있고 (2·3단계에서 만들어짐),
+    <code>#include &lt;...&gt;</code>는 그 이미 준비된 검색 경로 목록에서 파일을 찾는 "실행" 행위일 뿐이다.
+  </div>
+
+  <h2>각 단계와 실제 확인한 산출물</h2>
+  <table>
+    <tr><th>단계</th><th>실제 위치 / 명령어</th></tr>
+    <tr><td>다운로드된 소스</td><td><code>build/_deps/glfw-src/</code></td></tr>
+    <tr><td>헤더 파일 실물</td><td><code>build/_deps/glfw-src/include/GLFW/glfw3.h</code></td></tr>
+    <tr><td>컴파일된 정적 라이브러리</td><td><code>build/_deps/glfw-build/src/libglfw3.a</code></td></tr>
+    <tr><td>_deps 기본 저장 위치 결정</td><td><code>FETCHCONTENT_BASE_DIR = &lt;빌드폴더&gt;/_deps</code> (CMake 기본값)</td></tr>
+    <tr><td>src / build 접미사</td><td><code>FetchContent_Declare(glfw ...)</code>의 첫 인자 <code>glfw</code> + <code>-src</code>/<code>-build</code></td></tr>
+  </table>
+
+  <h2>실제 컴파일 명령어 (verbose 빌드로 확인)</h2>
+  <pre><code>/usr/bin/c++  -I/Users/.../3D-Viewer/src \
+              -I/Users/.../3D-Viewer/build/_deps/glfw-src/include \
+              -std=gnu++17 -arch arm64 \
+              -o CMakeFiles/viewer.dir/src/main.cpp.o \
+              -c /Users/.../3D-Viewer/src/main.cpp</code></pre>
+  <div class="step-desc">첫 번째 <code>-I</code>는 우리가 직접 쓴 <code>target_include_directories(viewer PRIVATE src)</code>,
+  두 번째 <code>-I</code>는 GLFW가 <code>PUBLIC</code>으로 선언해서 자동 전파된 것.</div>
+
+  <h2>이름 → 경로 치환 (링크 단계)</h2>
+  <pre><code>/usr/bin/c++  -arch arm64 ... CMakeFiles/viewer.dir/src/main.cpp.o -o viewer \
+  _deps/glfw-build/src/libglfw3.a \
+  -framework OpenGL -framework Cocoa -framework IOKit -framework CoreVideo</code></pre>
+  <div class="step-desc">
+    <code>target_link_libraries(viewer PRIVATE glfw)</code>에 적은 <code>glfw</code>는 파일 경로가 아니라
+    CMake 타겟 이름. 링크 명령어를 생성할 때 CMake가 이 이름을 실제 산출물 경로
+    (<code>_deps/glfw-build/src/libglfw3.a</code>)로 치환해서 넣어준다.
+  </div>
+
+  <h2>PUBLIC / PRIVATE / INTERFACE</h2>
+  <table>
+    <tr><th>키워드</th><th>이 타겟 자신 컴파일할 때</th><th>이 타겟을 링크하는 다른 타겟에 전파?</th></tr>
+    <tr><td><code>PRIVATE</code></td><td>적용됨</td><td>안 됨</td></tr>
+    <tr><td><code>INTERFACE</code></td><td>적용 안 됨</td><td>됨</td></tr>
+    <tr><td><code>PUBLIC</code></td><td>적용됨</td><td>됨 (PRIVATE + INTERFACE)</td></tr>
+  </table>
+  <div class="note">
+    GLFW는 자기 include 경로를 <code>PUBLIC</code>으로 선언해뒀기 때문에, 우리는
+    <code>target_include_directories</code>를 따로 안 적어도 <code>target_link_libraries(viewer PRIVATE glfw)</code>
+    한 줄만으로 include 경로까지 자동으로 따라온다.
+  </div>
+
+  <h2>find_package와의 차이</h2>
+  <div class="step-desc">
+    <code>find_package</code>는 시스템에 이미 설치된 라이브러리를 찾아 쓰는 방식이고,
+    <code>FetchContent</code>는 없으면 소스를 받아서 직접 빌드하는 방식이다.
+    macOS의 OpenGL은 시스템 프레임워크(<code>/System/Library/Frameworks/OpenGL.framework</code>)라
+    다운로드 없이 <code>-framework OpenGL</code>로 링크만 했고, GLFW는 시스템에 없어서
+    <code>FetchContent</code>로 소스를 통째로 받아 컴파일했다.
+  </div>
+</main>
+</body>
+</html>
