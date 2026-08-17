@@ -22,6 +22,17 @@ C++ 대용량 3D Viewer, 0~6개월 로드맵의 실습 프로젝트.
 - [x] vertex 셰이더에서 `projection * view * model` 적용
 - [x] 회전(Model) + 카메라(View) + 원근 투영(Projection)으로 입체감 확인
 
+## 4주차: 카메라 이동
+- [x] `src/core/Camera` — position/front/up/right + yaw/pitch 기반 자유 카메라
+- [x] WASD 키보드 이동 (`glfwGetKey` 폴링 + deltaTime 기반 속도)
+- [x] 마우스로 시선 회전 (yaw/pitch → front 벡터, pitch ±89도 clamp)
+- [x] `GLFW_CURSOR_DISABLED`로 FPS 스타일 마우스 캡처, ESC로 종료
+
+## 조작법
+- `W` `A` `S` `D` — 이동
+- 마우스 — 시선 회전
+- `ESC` — 종료
+
 ## 빌드
 ```
 cmake -S . -B build

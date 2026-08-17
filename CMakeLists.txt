@@ -27,6 +27,7 @@ FetchContent_MakeAvailable(glm)
 add_executable(viewer
   src/main.cpp
   src/renderer/Shader.cpp
+  src/core/Camera.cpp
 )
 
 target_link_libraries(viewer PRIVATE glfw glm::glm)
