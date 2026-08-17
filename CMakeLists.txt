@@ -24,6 +24,11 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(glm)
 
+configure_file(
+  ${CMAKE_SOURCE_DIR}/src/core/Config.h.in
+  ${CMAKE_BINARY_DIR}/generated/Config.h
+)
+
 add_executable(viewer
   src/main.cpp
   src/renderer/Shader.cpp
@@ -43,4 +48,4 @@ if(APPLE)
   )
 endif()
 
-target_include_directories(viewer PRIVATE src)
+target_include_directories(viewer PRIVATE src ${CMAKE_BINARY_DIR}/generated)

@@ -11,6 +11,7 @@
 #include "core/Camera.h"
 #include "geometry/Mesh.h"
 #include "io/ObjLoader.h"
+#include "Config.h"
 
 static const char* kVertexSrc = R"(
 #version 330 core
@@ -89,7 +90,7 @@ int main() {
 
     std::vector<Vertex> vertices;
     std::vector<unsigned int> indices;
-    if (!ObjLoader::load("assets/cube.obj", vertices, indices)) {
+    if (!ObjLoader::load(std::string(ASSETS_DIR) + "cube.obj", vertices, indices)) {
         glfwTerminate();
         return -1;
     }

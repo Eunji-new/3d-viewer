@@ -1,0 +1,4 @@
+#pragma once
+
+// CMake configure_file이 빌드 시점에 @CMAKE_SOURCE_DIR@를 실제 경로로 채워넣음
+#define ASSETS_DIR "@CMAKE_SOURCE_DIR@/assets/"
