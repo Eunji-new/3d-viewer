@@ -51,6 +51,34 @@ C++ 대용량 3D Viewer, 0~6개월 로드맵의 실습 프로젝트.
 - [x] `worldAABB()` — 로컬 AABB 8개 꼭짓점을 modelMatrix로 변환해 월드 공간 AABB 계산
 - [x] `main.cpp`를 `std::vector<SceneObject>` 순회 방식으로 변경 (오브젝트 여러 개 확장 가능한 구조)
 
+## Month 02 목표
+Mesh 구조 이해 → Triangle 단위 처리 → BVH 생성 → Ray Traversal → BVH 시각화
+
+**Success Condition**: 내 Viewer에서 BVH를 생성하고, 마우스로 모델을 클릭했을 때 BVH Traversal로 Triangle/Object를 찾고 탐색 성능을 비교할 수 있다.
+
+이번 달엔 Octree·KD-tree·Mesh Simplification·LOD 등은 하지 않는다 — BVH 하나를 직접 구현하고 제대로 이해하는 데 집중한다 (공부 30% / 구현 70%).
+
+### 2개월차 1주차: Mesh 구조 이해
+- [ ] Vertex/Edge/Face 개념 정리, Index Buffer와 Triangle 구성 이해
+- [ ] Normal/Winding 확인
+- [ ] Mesh의 Triangle 목록을 코드로 순회
+- [ ] Triangle별 AABB 계산
+
+### 2개월차 2주차: BVH 직접 구현
+- [ ] `BVHNode` 구조 정의, Node별 AABB 계산
+- [ ] Triangle을 좌/우 Node로 분할
+- [ ] 재귀적으로 BVH Tree 생성, Leaf 조건 결정
+
+### 2개월차 3주차: Ray Intersection
+- [ ] Ray 구조 정의
+- [ ] Ray vs AABB / Ray vs Triangle Intersection
+- [ ] BVH Traversal 구현, Mouse Picking과 연결
+
+### 2개월차 4주차: BVH 시각화 + 성능 비교
+- [ ] BVH Node의 AABB를 화면에 표시 (Depth별 On/Off)
+- [ ] Brute Force Ray Test 구현 + BVH 방식과 탐색 시간 비교
+- [ ] README에 성능 결과 기록
+
 ## 조작법
 - `W` `A` `S` `D` — 이동
 - 마우스 — 시선 회전
