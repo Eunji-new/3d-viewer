@@ -33,6 +33,12 @@ C++ 대용량 3D Viewer, 0~6개월 로드맵의 실습 프로젝트.
 - [x] `Vertex` 구조체로 정점 데이터에 의미 부여 (추후 normal/uv 확장 대비)
 - [x] `main.cpp`에서 수동 VAO/VBO/EBO 코드를 `Mesh` 사용으로 교체
 
+## 6주차: OBJ 파일 로더
+- [x] `src/io/ObjLoader` — `.obj` 텍스트 파싱 (`v` 정점, `f` 삼각형 face)
+- [x] `f` 줄의 `1`, `1/2`, `1//3`, `1/2/3` 형식 모두 지원 (슬래시 앞 위치 인덱스만 사용)
+- [x] OBJ의 1-based 인덱스 → 0-based로 변환
+- [x] `assets/cube.obj` 로드해서 `Mesh`로 렌더링, `glEnable(GL_DEPTH_TEST)`로 입체 정상 표시
+
 ## 조작법
 - `W` `A` `S` `D` — 이동
 - 마우스 — 시선 회전

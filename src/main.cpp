@@ -10,6 +10,7 @@
 #include "renderer/Shader.h"
 #include "core/Camera.h"
 #include "geometry/Mesh.h"
+#include "io/ObjLoader.h"
 
 static const char* kVertexSrc = R"(
 #version 330 core
@@ -32,19 +33,6 @@ void main() {
     FragColor = vec4(1.0, 0.5, 0.2, 1.0);
 }
 )";
-
-// 정점 4개 (사각형 모서리) + 인덱스 6개 (삼각형 2장)
-static const std::vector<Vertex> kVertices = {
-    {{-0.5f,  0.5f, 0.0f}},  // 0: 좌상단
-    {{ 0.5f,  0.5f, 0.0f}},  // 1: 우상단
-    {{ 0.5f, -0.5f, 0.0f}},  // 2: 우하단
-    {{-0.5f, -0.5f, 0.0f}},  // 3: 좌하단
-};
-
-static const std::vector<unsigned int> kIndices = {
-    0, 1, 2,
-    2, 3, 0,
-};
 
 // 마우스 콜백은 멤버 함수가 아니라 일반 함수여야 해서, 카메라를 전역 포인터로 접근
 static Camera* g_camera = nullptr;
@@ -89,6 +77,7 @@ int main() {
 
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1);
+    glEnable(GL_DEPTH_TEST);  // 큐브는 뒷면이 앞면을 가리면 안 되므로 깊이 테스트 필요
 
     Camera camera(glm::vec3(0.0f, 0.0f, 3.0f));
     g_camera = &camera;
@@ -97,7 +86,14 @@ int main() {
     glfwSetCursorPosCallback(window, mouseCallback);
 
     Shader shader(kVertexSrc, kFragmentSrc);
-    Mesh mesh(kVertices, kIndices);
+
+    std::vector<Vertex> vertices;
+    std::vector<unsigned int> indices;
+    if (!ObjLoader::load("assets/cube.obj", vertices, indices)) {
+        glfwTerminate();
+        return -1;
+    }
+    Mesh mesh(vertices, indices);
 
     // Projection: 원근 투영, 시야각 45도, 창 비율(1280:720)
     glm::mat4 projection = glm::perspective(glm::radians(45.0f), 1280.0f / 720.0f, 0.1f, 100.0f);
@@ -115,7 +111,7 @@ int main() {
         camera.processKeyboard(window, deltaTime);
 
         glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         // Model: 매 프레임 y축 기준으로 계속 회전
         glm::mat4 model = glm::rotate(
