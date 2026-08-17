@@ -96,6 +96,13 @@ int main() {
     }
     Mesh mesh(vertices, indices);
 
+    const AABB& box = mesh.aabb();
+    std::fprintf(stderr, "AABB min(%.2f, %.2f, %.2f) max(%.2f, %.2f, %.2f) center(%.2f, %.2f, %.2f) size(%.2f, %.2f, %.2f)\n",
+        box.min.x, box.min.y, box.min.z,
+        box.max.x, box.max.y, box.max.z,
+        box.center().x, box.center().y, box.center().z,
+        box.size().x, box.size().y, box.size().z);
+
     // Projection: 원근 투영, 시야각 45도, 창 비율(1280:720)
     glm::mat4 projection = glm::perspective(glm::radians(45.0f), 1280.0f / 720.0f, 0.1f, 100.0f);
 

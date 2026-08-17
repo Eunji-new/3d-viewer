@@ -3,6 +3,8 @@
 #include <vector>
 #include <glm/glm.hpp>
 
+#include "AABB.h"
+
 struct Vertex {
     glm::vec3 position;
 };
@@ -14,9 +16,12 @@ public:
 
     void draw() const;
 
+    const AABB& aabb() const { return m_aabb; }
+
 private:
     unsigned int m_VAO;
     unsigned int m_VBO;
     unsigned int m_EBO;
     unsigned int m_indexCount;
+    AABB m_aabb;
 };

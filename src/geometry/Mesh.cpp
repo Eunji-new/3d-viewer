@@ -6,6 +6,13 @@
 Mesh::Mesh(const std::vector<Vertex>& vertices, const std::vector<unsigned int>& indices)
     : m_indexCount((unsigned int)indices.size())
 {
+    m_aabb.min = vertices[0].position;
+    m_aabb.max = vertices[0].position;
+    for (const auto& v : vertices) {
+        m_aabb.min = glm::min(m_aabb.min, v.position);
+        m_aabb.max = glm::max(m_aabb.max, v.position);
+    }
+
     glGenVertexArrays(1, &m_VAO);
     glGenBuffers(1, &m_VBO);
     glGenBuffers(1, &m_EBO);

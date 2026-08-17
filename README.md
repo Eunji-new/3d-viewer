@@ -39,6 +39,13 @@ C++ 대용량 3D Viewer, 0~6개월 로드맵의 실습 프로젝트.
 - [x] OBJ의 1-based 인덱스 → 0-based로 변환
 - [x] `assets/cube.obj` 로드해서 `Mesh`로 렌더링, `glEnable(GL_DEPTH_TEST)`로 입체 정상 표시
 
+## 7주차: AABB 계산
+- [x] `src/geometry/AABB` — min/max로 표현하는 축 정렬 바운딩 박스, `center()`/`size()` 제공
+- [x] `Mesh` 생성자에서 정점을 한 번 순회하며 `glm::min`/`glm::max`로 계산 (O(n), 로딩 시 1회)
+- [x] `mesh.aabb()`로 조회 가능, 콘솔 출력으로 큐브 범위(-0.5~0.5) 검증 완료
+
+**Month 01 로드맵 완주** — 3D 파일 로드 → Mesh 생성 → AABB 계산 → Camera 이동 → 모델 출력, 전부 완료.
+
 ## 조작법
 - `W` `A` `S` `D` — 이동
 - 마우스 — 시선 회전
