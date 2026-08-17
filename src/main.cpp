@@ -11,6 +11,7 @@
 #include "core/Camera.h"
 #include "geometry/Mesh.h"
 #include "io/ObjLoader.h"
+#include "scene/SceneObject.h"
 #include "Config.h"
 
 static const char* kVertexSrc = R"(
@@ -103,6 +104,9 @@ int main() {
         box.center().x, box.center().y, box.center().z,
         box.size().x, box.size().y, box.size().z);
 
+    std::vector<SceneObject> objects;
+    objects.emplace_back(&mesh);
+
     // Projection: 원근 투영, 시야각 45도, 창 비율(1280:720)
     glm::mat4 projection = glm::perspective(glm::radians(45.0f), 1280.0f / 720.0f, 0.1f, 100.0f);
 
@@ -121,19 +125,16 @@ int main() {
         glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        // Model: 매 프레임 y축 기준으로 계속 회전
-        glm::mat4 model = glm::rotate(
-            glm::mat4(1.0f),
-            currentFrame,
-            glm::vec3(0.0f, 1.0f, 0.0f)
-        );
+        objects[0].rotation.y = glm::degrees(currentFrame);  // 매 프레임 y축 기준으로 계속 회전
 
         shader.use();
-        shader.setMat4("model", model);
         shader.setMat4("view", camera.viewMatrix());
         shader.setMat4("projection", projection);
 
-        mesh.draw();
+        for (auto& obj : objects) {
+            shader.setMat4("model", obj.modelMatrix());
+            obj.mesh->draw();
+        }
 
         glfwSwapBuffers(window);
         glfwPollEvents();

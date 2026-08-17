@@ -46,6 +46,11 @@ C++ 대용량 3D Viewer, 0~6개월 로드맵의 실습 프로젝트.
 
 **Month 01 로드맵 완주** — 3D 파일 로드 → Mesh 생성 → AABB 계산 → Camera 이동 → 모델 출력, 전부 완료.
 
+## 8주차: SceneObject (Month 02 시작)
+- [x] `src/scene/SceneObject` — Mesh 포인터(비소유) + position/rotation/scale, `modelMatrix()` 조립
+- [x] `worldAABB()` — 로컬 AABB 8개 꼭짓점을 modelMatrix로 변환해 월드 공간 AABB 계산
+- [x] `main.cpp`를 `std::vector<SceneObject>` 순회 방식으로 변경 (오브젝트 여러 개 확장 가능한 구조)
+
 ## 조작법
 - `W` `A` `S` `D` — 이동
 - 마우스 — 시선 회전

@@ -35,6 +35,7 @@ add_executable(viewer
   src/core/Camera.cpp
   src/geometry/Mesh.cpp
   src/io/ObjLoader.cpp
+  src/scene/SceneObject.cpp
 )
 
 target_link_libraries(viewer PRIVATE glfw glm::glm)
