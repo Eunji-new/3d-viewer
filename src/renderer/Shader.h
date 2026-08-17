@@ -1,11 +1,15 @@
 #pragma once
 
+#include <glm/glm.hpp>
+
 class Shader{
 public:
     Shader(const char* vertexSrc, const char* fragmentSrc);
     ~Shader();
 void use() const;
 unsigned int id() const {return m_id;}
+
+    void setMat4(const char* name, const glm::mat4& mat) const;
 
 private:
     unsigned int m_id;

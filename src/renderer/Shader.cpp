@@ -1,6 +1,12 @@
 #include "Shader.h"
 #include <OpenGL/gl3.h>
 #include <cstdio>
+#include <glm/gtc/type_ptr.hpp>
+
+void Shader::setMat4(const char* name, const glm::mat4& mat) const {
+    int location = glGetUniformLocation(m_id, name);
+    glUniformMatrix4fv(location, 1, GL_FALSE, glm::value_ptr(mat));
+}
 
 Shader::Shader(const char* vertexSrc, const char* fragmentSrc) {
     unsigned int vs = compile(GL_VERTEX_SHADER, vertexSrc);

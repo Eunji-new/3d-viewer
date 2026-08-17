@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>정점 데이터, 메모리 어디에 있을까? — CPU 책상에서 GPU 창고까지</title>
+<style>
+  :root {
+    --bg: #f3ede0;
+    --bg-elevated: #ece2cd;
+    --grid: rgba(28,60,94,0.08);
+    --ink: #1c3c5e;
+    --ink-dim: rgba(28,60,94,0.7);
+    --ink-faint: rgba(28,60,94,0.45);
+    --rule: rgba(28,60,94,0.22);
+    --cpu: #a85f16;
+    --cpu-soft: rgba(168,95,22,0.13);
+    --gpu: #1f7f93;
+    --gpu-soft: rgba(31,127,147,0.13);
+    --card-bg: rgba(28,60,94,0.035);
+    --card-border: rgba(28,60,94,0.2);
+    --code-bg: rgba(28,60,94,0.05);
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Consolas, monospace;
+    --font-sans: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d2440;
+      --bg-elevated: #163257;
+      --grid: rgba(234,244,251,0.07);
+      --ink: #eef4fb;
+      --ink-dim: rgba(238,244,251,0.68);
+      --ink-faint: rgba(238,244,251,0.42);
+      --rule: rgba(238,244,251,0.2);
+      --cpu: #e0954f;
+      --cpu-soft: rgba(224,149,79,0.16);
+      --gpu: #6fd3e6;
+      --gpu-soft: rgba(111,211,230,0.15);
+      --card-bg: rgba(255,255,255,0.035);
+      --card-border: rgba(238,244,251,0.18);
+      --code-bg: rgba(255,255,255,0.04);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #0d2440;
+    --bg-elevated: #163257;
+    --grid: rgba(234,244,251,0.07);
+    --ink: #eef4fb;
+    --ink-dim: rgba(238,244,251,0.68);
+    --ink-faint: rgba(238,244,251,0.42);
+    --rule: rgba(238,244,251,0.2);
+    --cpu: #e0954f;
+    --cpu-soft: rgba(224,149,79,0.16);
+    --gpu: #6fd3e6;
+    --gpu-soft: rgba(111,211,230,0.15);
+    --card-bg: rgba(255,255,255,0.035);
+    --card-border: rgba(238,244,251,0.18);
+    --code-bg: rgba(255,255,255,0.04);
+  }
+
+  :root[data-theme="light"] {
+    --bg: #f3ede0;
+    --bg-elevated: #ece2cd;
+    --grid: rgba(28,60,94,0.08);
+    --ink: #1c3c5e;
+    --ink-dim: rgba(28,60,94,0.7);
+    --ink-faint: rgba(28,60,94,0.45);
+    --rule: rgba(28,60,94,0.22);
+    --cpu: #a85f16;
+    --cpu-soft: rgba(168,95,22,0.13);
+    --gpu: #1f7f93;
+    --gpu-soft: rgba(31,127,147,0.13);
+    --card-bg: rgba(28,60,94,0.035);
+    --card-border: rgba(28,60,94,0.2);
+    --code-bg: rgba(28,60,94,0.05);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+      var(--bg);
+    background-size: 28px 28px, 28px 28px, auto;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  /* ---------- title block ---------- */
+  .titleblock {
+    border: 1.5px solid var(--rule);
+    border-radius: 8px;
+    padding: 22px 26px 20px;
+    background: var(--bg-elevated);
+  }
+
+  .tb-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    flex-wrap: wrap;
+  }
+
+  h1 {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: clamp(1.5rem, 4vw, 2.05rem);
+    line-height: 1.28;
+    letter-spacing: -0.01em;
+    margin: 14px 0 10px;
+    text-wrap: balance;
+  }
+
+  .tb-sub {
+    margin: 0 0 16px;
+    max-width: 64ch;
+    color: var(--ink-dim);
+    font-size: 1rem;
+  }
+
+  .tb-legend {
+    display: flex;
+    gap: 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--rule);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .legend-item { display: flex; align-items: center; gap: 7px; color: var(--ink-dim); }
+  .legend-item i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .legend-item.cpu i { background: var(--cpu); }
+  .legend-item.gpu i { background: var(--gpu); }
+
+  /* ---------- sections ---------- */
+  section { margin-top: 46px; }
+
+  .text-col { max-width: 64ch; }
+
+  h2 {
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.005em;
+    margin: 0 0 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  h2::before {
+    content: "";
+    width: 18px;
+    height: 2px;
+    background: var(--ink-faint);
+    display: inline-block;
+    transform: translateY(-4px);
+  }
+
+  h3 {
+    font-family: var(--font-mono);
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 22px 0 8px;
+  }
+
+  p { margin: 0 0 14px; color: var(--ink-dim); }
+  p:last-child { margin-bottom: 0; }
+  strong { color: var(--ink); font-weight: 600; }
+  code { font-family: var(--font-mono); font-size: 0.88em; }
+
+  .callout {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border-left: 3px solid var(--gpu);
+    background: var(--gpu-soft);
+    border-radius: 0 6px 6px 0;
+    font-size: 0.92rem;
+    color: var(--ink);
+  }
+
+  .callout.warn {
+    border-left-color: var(--cpu);
+    background: var(--cpu-soft);
+  }
+
+  .analogy {
+    font-size: 0.9rem;
+    color: var(--ink-faint);
+    font-style: italic;
+    max-width: 64ch;
+    margin-top: 14px;
+  }
+
+  /* ---------- generic 2/3-col panel grid ---------- */
+  .panel-grid-2, .panel-grid-3 {
+    display: grid;
+    gap: 14px;
+    align-items: stretch;
+  }
+  .panel-grid-2 { grid-template-columns: 1fr auto 1fr; }
+  .panel-grid-3 { grid-template-columns: repeat(3, 1fr); }
+
+  .core-panel {
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 16px;
+    background: var(--card-bg);
+  }
+  .core-panel.cpu-panel { border-color: var(--cpu); }
+  .core-panel.gpu-panel { border-color: var(--gpu); }
+
+  .panel-tag {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+  }
+  .cpu-panel .panel-tag { color: var(--cpu); }
+  .gpu-panel .panel-tag { color: var(--gpu); }
+
+  .buffer-title {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 1.05rem;
+    margin: 10px 0 6px;
+    color: var(--ink);
+  }
+
+  .panel-caption { margin: 0; font-size: 0.82rem; color: var(--ink-dim); }
+
+  .panel-list {
+    margin: 12px 0 0;
+    padding-top: 10px;
+    border-top: 1px dashed var(--rule);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--ink-faint);
+    line-height: 1.8;
+    list-style: none;
+    padding-left: 0;
+  }
+  .panel-list li::before { content: "· "; }
+
+  .panel-grid-vs {
+    align-self: center;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--ink-faint);
+    letter-spacing: 0.1em;
+  }
+
+  @media (max-width: 680px) {
+    .panel-grid-2 { grid-template-columns: 1fr; }
+    .panel-grid-3 { grid-template-columns: 1fr; }
+    .panel-grid-vs { display: none; }
+  }
+
+  /* ---------- pipeline diagrams ---------- */
+  .pipeline-scroll { overflow-x: auto; margin: 0 -4px; padding: 4px; }
+  .pipeline-row { display: flex; align-items: stretch; min-width: max-content; }
+
+  .stage {
+    flex: 0 0 160px;
+    border: 1.4px solid var(--card-border);
+    border-radius: 7px;
+    background: var(--card-bg);
+    padding: 12px 12px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .stage.cpu { border-color: var(--cpu); }
+  .stage.gpu { border-color: var(--gpu); }
+  .stage.bus { border-color: var(--ink-faint); border-style: dashed; }
+
+  .stage-tag {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+  }
+  .stage-title { font-family: var(--font-mono); font-weight: 700; font-size: 0.86rem; color: var(--ink); }
+  .stage.cpu .stage-title { color: var(--cpu); }
+  .stage.gpu .stage-title { color: var(--gpu); }
+  .stage-desc { font-size: 0.76rem; color: var(--ink-dim); line-height: 1.5; }
+
+  .connector {
+    flex: 0 0 26px;
+    align-self: center;
+    height: 2px;
+    background: var(--rule);
+    position: relative;
+  }
+  .connector::after {
+    content: "";
+    position: absolute;
+    right: -1px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 5px solid transparent;
+    border-left-color: var(--rule);
+  }
+
+  .group-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  /* ---------- memory table ---------- */
+  .table-scroll { overflow-x: auto; }
+  table.mem-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+    min-width: 560px;
+  }
+  .mem-table th, .mem-table td {
+    border: 1px solid var(--card-border);
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .mem-table th {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    background: var(--bg-elevated);
+  }
+  .mem-table tr:nth-child(even) td { background: var(--card-bg); }
+  .mem-table td.mono { font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink); }
+  .mem-table td.arrow {
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    white-space: nowrap;
+  }
+  .mem-table td.tag {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    white-space: nowrap;
+  }
+  .mem-table td.tag.once { color: var(--cpu); }
+  .mem-table td.tag.frame { color: var(--gpu); }
+
+  /* ---------- weight compare ---------- */
+  .weight-compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-top: 16px;
+  }
+  .weight-panel {
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    background: var(--card-bg);
+  }
+  .weight-bar { height: 14px; border-radius: 7px; margin-top: 12px; }
+  .weight-bar.heavy { width: 94%; background: var(--cpu); }
+  .weight-bar.light { width: 10%; background: var(--gpu); }
+  .weight-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    margin-top: 8px;
+  }
+  @media (max-width: 680px) { .weight-compare { grid-template-columns: 1fr; } }
+
+  /* ---------- code ref ---------- */
+  .code-ref {
+    margin-top: 14px;
+    background: var(--code-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 7px;
+    overflow-x: auto;
+  }
+  .code-ref .code-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding: 10px 16px 0;
+    display: block;
+  }
+  .code-ref pre {
+    margin: 0;
+    padding: 10px 16px 14px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.6;
+    color: var(--ink);
+    white-space: pre;
+  }
+  .code-ref .c { color: var(--ink-faint); }
+  .code-ref .gpu-call { color: var(--gpu); }
+
+  /* ---------- footer ---------- */
+  .tb-footer {
+    margin-top: 56px;
+    padding-top: 18px;
+    border-top: 1.5px solid var(--rule);
+    display: flex;
+    gap: 22px;
+    flex-wrap: wrap;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    letter-spacing: 0.03em;
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <header class="titleblock">
+    <div class="tb-row">
+      <span>3D VIEWER · 학습노트</span>
+      <span>SHEET 04 · MEMORY &amp; DATA FLOW</span>
+    </div>
+    <h1>정점 데이터, 진짜로<br>메모리 어디에 있는 걸까?</h1>
+    <p class="tb-sub">지금까지 만든 코드(kVertices, VBO·VAO·EBO, Shader)가 실행되는 동안 데이터가 정확히 어느 메모리에 저장되고, 어떻게 CPU에서 GPU로 옮겨가며, 왜 이 방식이 빠른지 아주 쉬운 비유로 정리했다.</p>
+    <div class="tb-legend">
+      <span class="legend-item cpu"><i></i>CPU 쪽 메모리 — "책상"</span>
+      <span class="legend-item gpu"><i></i>GPU 쪽 메모리 — "창고"</span>
+    </div>
+  </header>
+
+  <section class="text-col">
+    <h2>1. 컴퓨터 안에는 사실 "책상"이 두 개 있다</h2>
+    <p>우리가 지금까지 짠 코드가 실행되면, 컴퓨터 안에는 성격이 완전히 다른 메모리 공간이 두 군데 있어요.</p>
+    <p>하나는 CPU가 쓰는 일반 RAM. 비유하면 <strong>"내 책상"</strong> — 지금 당장 쓸 물건을 올려두는 곳이에요. 다른 하나는 GPU 전용 메모리(VRAM). 비유하면 <strong>"그림 그리는 화가의 큰 창고"</strong> — 화가(GPU)가 그림을 그릴 때 쓰는 물감·캔버스 같은 재료를 보관해두는 곳이에요.</p>
+    <p>이 둘은 대부분의 컴퓨터에서 <strong>물리적으로 완전히 분리된 하드웨어</strong>예요. 그리고 이 둘 사이를 잇는 통로는 <strong>PCIe</strong>라는 좁은 다리 하나뿐이라, 물건을 옮기는 데 시간이 걸려요.</p>
+  </section>
+
+  <section class="wide">
+    <div class="panel-grid-2">
+      <div class="core-panel cpu-panel">
+        <span class="panel-tag">CPU 쪽</span>
+        <div class="buffer-title">책상 (System RAM)</div>
+        <p class="panel-caption">지금 당장 실행 중인 프로그램 코드, 변수, 문자열이 놓이는 곳</p>
+        <ul class="panel-list">
+          <li>보통 8~64GB 정도</li>
+          <li>CPU가 즉시 읽고 쓸 수 있음</li>
+          <li>GPU는 여기 직접 접근 못 함</li>
+        </ul>
+      </div>
+      <div class="panel-grid-vs">↔<br>PCIe<br>버스</div>
+      <div class="core-panel gpu-panel">
+        <span class="panel-tag">GPU 쪽</span>
+        <div class="buffer-title">창고 (VRAM / GPU 메모리)</div>
+        <p class="panel-caption">GPU가 그림 그릴 때 쓰는 정점·텍스처·셰이더 코드가 놓이는 곳</p>
+        <ul class="panel-list">
+          <li>GPU 코어가 아주 빠르게 접근</li>
+          <li>CPU는 여기 직접 접근 못 함</li>
+          <li>넣고 빼려면 반드시 버스를 건너야 함</li>
+        </ul>
+      </div>
+    </div>
+    <p class="callout">이 맥처럼 <strong>Apple Silicon(M시리즈)</strong> 칩을 쓰는 컴퓨터는 조금 달라요 — 책상과 창고가 물리적으로 <strong>같은 RAM 칩을 나눠 쓰는 "통합 메모리(Unified Memory)"</strong> 구조예요. 그래도 논리적으로는 CPU 몫과 GPU 몫이 나뉘어 있어서, 지금부터 볼 개념(복사, 창고 번호표)은 똑같이 적용돼요. 다만 물리적인 다리를 건너지 않아도 돼서 그 복사가 상대적으로 훨씬 빨라요.</p>
+  </section>
+
+  <section class="text-col">
+    <h2>2. 책상 위에 있는 건 사실 "번호표"뿐이다</h2>
+    <p>이제 우리 코드로 들어가볼게요. <code>main.cpp</code>를 실행하면 책상(CPU RAM) 위에 이런 것들이 올라와요.</p>
+  </section>
+
+  <section class="wide">
+    <div class="table-scroll">
+      <table class="mem-table">
+        <thead>
+          <tr><th>책상 위 (CPU RAM)</th><th></th><th>창고 안 (GPU 메모리)</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="mono">kVertices[12] — 좌표 숫자 12개</td>
+            <td class="arrow">— 복사 →</td>
+            <td class="mono">VBO 안의 실제 좌표 데이터</td>
+          </tr>
+          <tr>
+            <td class="mono">kIndices[6] — 인덱스 숫자 6개</td>
+            <td class="arrow">— 복사 →</td>
+            <td class="mono">EBO 안의 실제 인덱스 데이터</td>
+          </tr>
+          <tr>
+            <td class="mono">kVertexSrc / kFragmentSrc — 문자열</td>
+            <td class="arrow">— 컴파일 →</td>
+            <td class="mono">Program 안의 GPU 실행 코드</td>
+          </tr>
+          <tr>
+            <td class="mono">unsigned int VAO = 1;</td>
+            <td class="arrow">= 번호표</td>
+            <td class="mono">VAO #1 — "3개씩 끊어 읽어라" 설정</td>
+          </tr>
+          <tr>
+            <td class="mono">Shader shader; (내부 m_id = 1)</td>
+            <td class="arrow">= 번호표</td>
+            <td class="mono">Program #1 — 컴파일·링크된 실행 코드</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="callout warn">여기서 진짜 중요한 포인트: <code>unsigned int VAO</code>나 <code>Shader shader</code>처럼 "커 보이는" 변수도, 책상 위에 실제로 차지하는 크기는 <strong>정수 하나(4바이트)</strong>뿐이에요. 진짜 정점 데이터, 진짜 컴파일된 셰이더 코드는 전부 창고(GPU) 안에 있고, 책상 위엔 "그 창고, 몇 번 칸인지"만 적힌 쪽지가 있는 거예요. 물류창고에 물건을 맡기고 받는 <strong>보관증(락커 번호표)</strong>이랑 똑같은 원리예요.</p>
+  </section>
+
+  <section class="text-col">
+    <h2>3. 번호표가 아니라 진짜 물건이 창고로 옮겨가는 순간</h2>
+    <p>그럼 진짜 데이터는 언제 창고로 이동할까요? 바로 <code>glBufferData</code>를 부르는 그 순간이에요.</p>
+    <div class="code-ref">
+<pre><span class="gpu-call">glBufferData</span>(GL_ARRAY_BUFFER, sizeof(kVertices), kVertices, GL_STATIC_DRAW);</pre>
+    </div>
+    <p>이 한 줄이 실행되면, CPU가 책상 위에 있던 <code>kVertices</code> 배열(숫자 12개, 총 48바이트)을 통째로 복사해서 PCIe 다리(또는 통합 메모리 안의 GPU 전용 구역)를 건너 창고로 보내요. 이게 바로 <strong>"트럭 배달"</strong>이에요.</p>
+    <p>마지막 인자인 <code>GL_STATIC_DRAW</code>는 GPU 드라이버에게 주는 힌트예요. <strong>"이 데이터는 한 번 넣으면 자주 안 바뀔 거야"</strong>라고 미리 알려주는 거라서, 드라이버가 창고 안에서 가장 꺼내 쓰기 좋은 자리에 배치해줘요. (반대로 매 프레임 바뀌는 데이터는 <code>GL_DYNAMIC_DRAW</code>라는 다른 힌트를 씀 — 지금은 안 씀)</p>
+    <p>셰이더도 같은 순간이 있어요. <code>glCompileShader</code>가 호출되면 GLSL 텍스트가 GPU가 알아듣는 기계어로 "번역"되어, 창고 안 GPU 명령어 저장 공간에 자리를 잡아요.</p>
+  </section>
+
+  <section class="wide">
+    <div class="group-label">정점 배열이 창고로 이동하는 경로</div>
+    <div class="pipeline-scroll">
+      <div class="pipeline-row">
+        <div class="stage cpu">
+          <span class="stage-tag">책상 · CPU</span>
+          <span class="stage-title">kVertices 배열</span>
+          <span class="stage-desc">실행 파일 안에 있다가 프로그램 시작 시 RAM에 올라옴</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage cpu">
+          <span class="stage-tag">CPU</span>
+          <span class="stage-title">glBufferData 호출</span>
+          <span class="stage-desc">"이 배열을 창고로 옮겨줘" 라고 드라이버에 요청</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage bus">
+          <span class="stage-tag">버스</span>
+          <span class="stage-title">PCIe / 통합 메모리</span>
+          <span class="stage-desc">48바이트가 다리를 건너 이동 (트럭 배달)</span>
+        </div>
+        <div class="connector"></div>
+        <div class="stage gpu">
+          <span class="stage-tag">창고 · GPU</span>
+          <span class="stage-title">VBO에 저장 완료</span>
+          <span class="stage-desc">이후부터는 GPU가 직접 빠르게 접근 가능</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="text-col">
+    <h2>4. 왜 이 트럭 배달을 "딱 한 번만" 하는가</h2>
+    <p>트럭으로 물건 옮기는 건 느리고 비싼 일이에요. 그런데 우리 화면은 1초에 수십~수백 번(보통 60번) 다시 그려져요. 매번 그릴 때마다 트럭을 새로 보내면 어떻게 될까요? 창고에 물건을 매번 다시 옮기느라, 정작 그림은 못 그리고 시간을 다 뺏길 거예요.</p>
+    <p>그래서 옛날 OpenGL(지금은 거의 안 쓰는 <code>glBegin</code>/<code>glVertex</code> 방식, "immediate mode")은 정점 하나마다 매번 이 트럭을 보내야 해서 매우 느렸어요. <strong>VBO가 나온 이유가 바로 이거예요: "한 번만 옮겨두고, 그다음부턴 재사용하자."</strong></p>
+    <p>VAO는 그 자체로 물건을 옮기는 게 아니라, "이 창고 칸은 이렇게 해석해라"는 설명서 한 장을 기억해두는 것뿐이라 사실상 비용이 거의 0이에요. 그래서 매 프레임 다시 설정해도 부담이 없어요 (사실 우리 코드는 그마저도 최초 1번만 설정하고 끝).</p>
+    <p class="callout">핵심 원리 — <strong>"무거운 데이터는 딱 한 번만 옮기고, 그다음부턴 가벼운 번호표만 주고받는다."</strong> 이게 GPU 그래픽에서 성능을 지키는 가장 기본적인 규칙이에요.</p>
+  </section>
+
+  <section class="text-col">
+    <h2>5. 그럼 매 프레임마다는 대체 뭘 하는 거야?</h2>
+    <p>렌더 루프 안에 있는 이 세 줄을 다시 볼게요.</p>
+    <div class="code-ref">
+<pre>shader.use();
+<span class="gpu-call">glBindVertexArray</span>(VAO);
+<span class="gpu-call">glDrawElements</span>(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);</pre>
+    </div>
+    <p>이 세 줄은 데이터를 옮기는 게 <strong>아니에요.</strong> 창고 관리인(GPU)한테 짧은 메모 한 장을 보내는 것에 가까워요: <em>"1번 프로그램 켜줘, 1번 창고 칸(VAO) 설정대로, 인덱스 6개로 그려줘!"</em></p>
+    <p>이 메모 자체는 몇십 바이트밖에 안 돼서, 버스를 건너는 데 거의 시간이 안 걸려요. 진짜 계산(정점 위치 계산, 픽셀 색칠)은 창고 안, 즉 GPU 내부에서 수천 개 코어가 알아서 병렬로 처리해요 — 이게 지난 노트(Sheet02)에서 본 그 7단계 렌더링 파이프라인이에요.</p>
+  </section>
+
+  <section class="wide">
+    <div class="group-label">"무거움" vs "가벼움" — 최초 1회 대 매 프레임</div>
+    <div class="weight-compare">
+      <div class="weight-panel">
+        <span class="panel-tag" style="color:var(--cpu)">최초 1회 · 설정 시점</span>
+        <div class="buffer-title">데이터 전체 복사</div>
+        <p class="panel-caption">정점·인덱스 배열 통째로 버스를 건넘</p>
+        <div class="weight-bar heavy"></div>
+        <div class="weight-label">glBufferData · glCompileShader</div>
+      </div>
+      <div class="weight-panel">
+        <span class="panel-tag" style="color:var(--gpu)">매 프레임 · 렌더 루프</span>
+        <div class="buffer-title">짧은 명령 메모</div>
+        <p class="panel-caption">"이 번호로 그려줘" 메시지만 전송</p>
+        <div class="weight-bar light"></div>
+        <div class="weight-label">glUseProgram · glBindVertexArray · glDrawElements</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="text-col recap">
+    <h2>6. 코드 전체를 한 장으로 매핑하면</h2>
+    <p>지금까지 짠 <code>main.cpp</code>의 각 줄이, 언제 · 어디서 · 무슨 일을 하는지 전부 표로 정리했어요.</p>
+  </section>
+
+  <section class="wide">
+    <div class="table-scroll">
+      <table class="mem-table">
+        <thead>
+          <tr><th>코드</th><th>무슨 일이 일어나는가</th><th>타이밍</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="mono">kVertices / kIndices 선언</td>
+            <td>실행 파일에 박혀 있다가 책상(RAM)에 올라옴</td>
+            <td class="tag once">프로그램 시작 시</td>
+          </tr>
+          <tr>
+            <td class="mono">Shader shader(vs, fs);</td>
+            <td>GLSL 컴파일 + 링크 → 창고에 프로그램 코드 생성</td>
+            <td class="tag once">설정 시 1회</td>
+          </tr>
+          <tr>
+            <td class="mono">glGenVertexArrays / glGenBuffers</td>
+            <td>창고에 빈 칸(VAO/VBO/EBO)만 미리 예약, 번호표 발급</td>
+            <td class="tag once">설정 시 1회</td>
+          </tr>
+          <tr>
+            <td class="mono">glBufferData (VBO, EBO)</td>
+            <td>정점·인덱스 배열을 책상 → 창고로 트럭 배달</td>
+            <td class="tag once">설정 시 1회</td>
+          </tr>
+          <tr>
+            <td class="mono">glVertexAttribPointer 등</td>
+            <td>"몇 개씩 끊어 읽을지" 설명서를 VAO에 기록</td>
+            <td class="tag once">설정 시 1회</td>
+          </tr>
+          <tr>
+            <td class="mono">glClear</td>
+            <td>화면(프레임버퍼)을 배경색으로 초기화</td>
+            <td class="tag frame">매 프레임</td>
+          </tr>
+          <tr>
+            <td class="mono">shader.use() / glBindVertexArray</td>
+            <td>"이 번호 프로그램, 이 번호 설정 써" 짧은 메모 전송</td>
+            <td class="tag frame">매 프레임</td>
+          </tr>
+          <tr>
+            <td class="mono">glDrawElements</td>
+            <td>GPU 내부 파이프라인 7단계 실제 실행 시작</td>
+            <td class="tag frame">매 프레임</td>
+          </tr>
+          <tr>
+            <td class="mono">glfwSwapBuffers</td>
+            <td>다 그린 창고 속 이미지를 실제 화면에 표시</td>
+            <td class="tag frame">매 프레임</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="text-col recap">
+    <h2>7. 왜 이게 "대용량" 3D 뷰어에서 중요한가</h2>
+    <p>지금은 사각형 하나라 전혀 신경 쓸 필요 없지만, 이 프로젝트의 목표는 정점이 수백만 개, 오브젝트가 수천 개인 <strong>대용량</strong> 3D 모델을 다루는 뷰어예요. 그러면 오늘 배운 그림이 이런 질문으로 이어져요.</p>
+    <p><strong>창고 용량 문제</strong> — GPU 메모리는 한정돼 있는데, 모델을 전부 창고에 올릴 수 있을까? (다 못 올리면 필요한 부분만 골라 올려야 함)</p>
+    <p><strong>메모 개수 문제</strong> — 오브젝트마다 매 프레임 "메모 보내기"(draw call)를 반복하면, 메모 하나하나는 가벼워도 개수 자체가 수만 개면 그것도 병목이 됨. (나중에 batching·instancing 같은 기법으로 해결)</p>
+    <p><strong>트럭 배달 시간 문제</strong> — 최초 업로드(트럭 배달)도 모델이 크면 오래 걸림. 로딩 화면이나 비동기 로딩이 필요해짐.</p>
+    <p>오늘의 "책상 → 트럭 → 창고 → 메모" 그림이, 앞으로 몇 달 뒤 이런 최적화 주제를 배울 때 기본 뼈대가 될 거예요.</p>
+  </section>
+
+  <div class="tb-footer">
+    <span>책상(CPU RAM)</span>
+    <span>트럭 1회(glBufferData·컴파일)</span>
+    <span>창고(GPU 메모리)</span>
+    <span>매 프레임 메모(draw call)</span>
+    <span>파이프라인 7단계 → 화면</span>
+  </div>
+
+</div>
+</body>
+</html>
