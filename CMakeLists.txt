@@ -34,6 +34,7 @@ add_executable(viewer
   src/renderer/Shader.cpp
   src/core/Camera.cpp
   src/geometry/Mesh.cpp
+  src/geometry/BVH.cpp
   src/io/ObjLoader.cpp
   src/scene/SceneObject.cpp
 )

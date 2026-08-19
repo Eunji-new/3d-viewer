@@ -3,6 +3,7 @@
 #include <OpenGL/gl3.h>
 #include <GLFW/glfw3.h>
 #include <cstdio>
+#include <string>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -10,6 +11,7 @@
 #include "renderer/Shader.h"
 #include "core/Camera.h"
 #include "geometry/Mesh.h"
+#include "geometry/BVH.h"
 #include "io/ObjLoader.h"
 #include "scene/SceneObject.h"
 #include "Config.h"
@@ -41,6 +43,24 @@ static Camera* g_camera = nullptr;
 static float g_lastX = 640.0f;
 static float g_lastY = 360.0f;
 static bool g_firstMouse = true;
+
+static void printBVHNode(const BVHNode* node, int depth) {
+    if (!node) return;
+    std::string indent(depth * 2, ' ');
+    if (node->isLeaf()) {
+        std::fprintf(stderr, "%s[Leaf] tris=%zu aabb.min(%.2f,%.2f,%.2f) max(%.2f,%.2f,%.2f)\n",
+            indent.c_str(), node->triangleIndices.size(),
+            node->aabb.min.x, node->aabb.min.y, node->aabb.min.z,
+            node->aabb.max.x, node->aabb.max.y, node->aabb.max.z);
+    } else {
+        std::fprintf(stderr, "%s[Node] aabb.min(%.2f,%.2f,%.2f) max(%.2f,%.2f,%.2f)\n",
+            indent.c_str(),
+            node->aabb.min.x, node->aabb.min.y, node->aabb.min.z,
+            node->aabb.max.x, node->aabb.max.y, node->aabb.max.z);
+        printBVHNode(node->left.get(), depth + 1);
+        printBVHNode(node->right.get(), depth + 1);
+    }
+}
 
 static void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
     if (g_firstMouse) {
@@ -112,6 +132,10 @@ int main() {
             tri.aabb.min.x, tri.aabb.min.y, tri.aabb.min.z,
             tri.aabb.max.x, tri.aabb.max.y, tri.aabb.max.z);
     }
+
+    BVH bvh(mesh.triangles());
+    std::fprintf(stderr, "BVH depth: %d, node count: %d\n", bvh.depth(), bvh.nodeCount());
+    printBVHNode(bvh.root(), 0);
 
     std::vector<SceneObject> objects;
     objects.emplace_back(&mesh);

@@ -66,9 +66,10 @@ Mesh 구조 이해 → Triangle 단위 처리 → BVH 생성 → Ray Traversal �
 - [x] Triangle별 AABB 계산 — 큐브 검증: 삼각형 12개, 각 AABB가 해당 면에 눌린(flat) 박스로 출력됨
 
 ### 2개월차 2주차: BVH 직접 구현
-- [ ] `BVHNode` 구조 정의, Node별 AABB 계산
-- [ ] Triangle을 좌/우 Node로 분할
-- [ ] 재귀적으로 BVH Tree 생성, Leaf 조건 결정
+- [x] `src/geometry/BVH` — `BVHNode`(AABB + left/right 또는 triangleIndices) 구조 정의
+- [x] 가장 긴 축 기준으로 centroid 정렬 후 median split으로 Triangle을 좌/우로 분할
+- [x] 재귀적으로 BVH Tree 생성, Leaf 조건(삼각형 개수 ≤ `maxLeafTriangles`, 기본값 4)
+- [x] 큐브로 검증: 삼각형 12개 → depth 3, node 7개(leaf 4개 × 3개씩) 트리 정상 생성 확인
 
 ### 2개월차 3주차: Ray Intersection
 - [ ] Ray 구조 정의
