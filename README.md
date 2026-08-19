@@ -59,10 +59,11 @@ Mesh 구조 이해 → Triangle 단위 처리 → BVH 생성 → Ray Traversal �
 이번 달엔 Octree·KD-tree·Mesh Simplification·LOD 등은 하지 않는다 — BVH 하나를 직접 구현하고 제대로 이해하는 데 집중한다 (공부 30% / 구현 70%).
 
 ### 2개월차 1주차: Mesh 구조 이해
-- [ ] Vertex/Edge/Face 개념 정리, Index Buffer와 Triangle 구성 이해
-- [ ] Normal/Winding 확인
-- [ ] Mesh의 Triangle 목록을 코드로 순회
-- [ ] Triangle별 AABB 계산
+- [x] Vertex/Edge/Face 개념 정리, Index Buffer와 Triangle 구성 이해
+- [x] Normal/Winding 확인 — `assets/cube.obj`는 실제로 CW로 감겨있음 (지금은 backface culling/lighting 미사용이라 안 보임)
+- [x] `src/geometry/Triangle` 추가 — v0/v1/v2, centroid, AABB를 가진 구조체
+- [x] `Mesh`에 CPU-side `vertices`/`indices` 보관 + 생성자에서 `Triangle` 목록 생성 (`triangles()`로 조회)
+- [x] Triangle별 AABB 계산 — 큐브 검증: 삼각형 12개, 각 AABB가 해당 면에 눌린(flat) 박스로 출력됨
 
 ### 2개월차 2주차: BVH 직접 구현
 - [ ] `BVHNode` 구조 정의, Node별 AABB 계산

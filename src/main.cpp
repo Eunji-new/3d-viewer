@@ -104,6 +104,15 @@ int main() {
         box.center().x, box.center().y, box.center().z,
         box.size().x, box.size().y, box.size().z);
 
+    std::fprintf(stderr, "Triangle count: %zu\n", mesh.triangles().size());
+    for (size_t i = 0; i < mesh.triangles().size(); ++i) {
+        const Triangle& tri = mesh.triangles()[i];
+        std::fprintf(stderr, "  tri[%zu] centroid(%.2f, %.2f, %.2f) aabb.min(%.2f, %.2f, %.2f) aabb.max(%.2f, %.2f, %.2f)\n",
+            i, tri.centroid.x, tri.centroid.y, tri.centroid.z,
+            tri.aabb.min.x, tri.aabb.min.y, tri.aabb.min.z,
+            tri.aabb.max.x, tri.aabb.max.y, tri.aabb.max.z);
+    }
+
     std::vector<SceneObject> objects;
     objects.emplace_back(&mesh);
 
