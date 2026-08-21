@@ -33,6 +33,7 @@ add_executable(viewer
   src/main.cpp
   src/renderer/Shader.cpp
   src/core/Camera.cpp
+  src/core/Picking.cpp
   src/geometry/Mesh.cpp
   src/geometry/BVH.cpp
   src/io/ObjLoader.cpp

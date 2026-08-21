@@ -63,3 +63,37 @@ int BVH::nodeCountOf(const BVHNode* node) {
     if (!node) return 0;
     return 1 + nodeCountOf(node->left.get()) + nodeCountOf(node->right.get());
 }
+
+RayHit BVH::intersect(const Ray& ray, const std::vector<Triangle>& triangles) const {
+    RayHit best;
+    traverse(m_root.get(), ray, triangles, best);
+    return best;
+}
+
+void BVH::traverse(
+    const BVHNode* node,
+    const Ray& ray,
+    const std::vector<Triangle>& triangles,
+    RayHit& best)
+{
+    if (!node) return;
+
+    float tMin, tMax;
+    if (!node->aabb.intersect(ray, tMin, tMax)) return;
+    if (tMin > best.t) return;  // 이미 찾은 것보다 먼 박스는 자식까지 볼 필요 없음 (가지치기)
+
+    if (node->isLeaf()) {
+        for (int idx : node->triangleIndices) {
+            float t, u, v;
+            if (triangles[idx].intersect(ray, t, u, v) && t < best.t) {
+                best.hit = true;
+                best.t = t;
+                best.triangleIndex = idx;
+            }
+        }
+        return;
+    }
+
+    traverse(node->left.get(), ray, triangles, best);
+    traverse(node->right.get(), ray, triangles, best);
+}

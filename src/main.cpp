@@ -10,8 +10,10 @@
 
 #include "renderer/Shader.h"
 #include "core/Camera.h"
+#include "core/Picking.h"
 #include "geometry/Mesh.h"
 #include "geometry/BVH.h"
+#include "geometry/Ray.h"
 #include "io/ObjLoader.h"
 #include "scene/SceneObject.h"
 #include "Config.h"
@@ -43,6 +45,8 @@ static Camera* g_camera = nullptr;
 static float g_lastX = 640.0f;
 static float g_lastY = 360.0f;
 static bool g_firstMouse = true;
+static bool g_pickRequested = false;
+static bool g_pickMode = false;  // false=Look 모드(시점 회전), true=Pick 모드(커서로 클릭)
 
 static void printBVHNode(const BVHNode* node, int depth) {
     if (!node) return;
@@ -63,6 +67,8 @@ static void printBVHNode(const BVHNode* node, int depth) {
 }
 
 static void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
+    if (g_pickMode) return;  // Pick 모드에서는 커서로 조준만 하고 시점은 회전시키지 않음
+
     if (g_firstMouse) {
         g_lastX = (float)xpos;
         g_lastY = (float)ypos;
@@ -76,6 +82,12 @@ static void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
 
     if (g_camera) {
         g_camera->processMouseMovement(xoffset, yoffset);
+    }
+}
+
+static void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
+    if (g_pickMode && button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
+        g_pickRequested = true;
     }
 }
 
@@ -106,6 +118,7 @@ int main() {
 
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     glfwSetCursorPosCallback(window, mouseCallback);
+    glfwSetMouseButtonCallback(window, mouseButtonCallback);
 
     Shader shader(kVertexSrc, kFragmentSrc);
 
@@ -144,6 +157,7 @@ int main() {
     glm::mat4 projection = glm::perspective(glm::radians(45.0f), 1280.0f / 720.0f, 0.1f, 100.0f);
 
     float lastFrame = 0.0f;
+    bool tabWasPressed = false;
 
     while (!glfwWindowShouldClose(window)) {
         float currentFrame = (float)glfwGetTime();
@@ -153,15 +167,57 @@ int main() {
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
             glfwSetWindowShouldClose(window, true);
         }
-        camera.processKeyboard(window, deltaTime);
+
+        // TAB으로 Look 모드(시점 회전) <-> Pick 모드(커서로 클릭) 토글
+        bool tabPressed = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
+        if (tabPressed && !tabWasPressed) {
+            g_pickMode = !g_pickMode;
+            glfwSetInputMode(window, GLFW_CURSOR, g_pickMode ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
+            if (!g_pickMode) g_firstMouse = true;  // Look 모드로 복귀 시 누적된 델타로 시점이 튀는 것 방지
+            std::fprintf(stderr, g_pickMode ? "-- Pick 모드: 클릭해서 오브젝트 선택 --\n"
+                                             : "-- Look 모드: 마우스로 시점 회전 --\n");
+        }
+        tabWasPressed = tabPressed;
+
+        if (!g_pickMode) {
+            camera.processKeyboard(window, deltaTime);
+        }
 
         glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         objects[0].rotation.y = glm::degrees(currentFrame);  // 매 프레임 y축 기준으로 계속 회전
 
+        glm::mat4 view = camera.viewMatrix();
+
+        if (g_pickRequested) {
+            g_pickRequested = false;
+
+            double cursorX, cursorY;
+            glfwGetCursorPos(window, &cursorX, &cursorY);
+            Ray worldRay = Picking::screenPointToRay(cursorX, cursorY, 1280, 720, view, projection);
+
+            // BVH는 mesh 로컬 좌표로 만들어져 있으므로, 오브젝트가 회전/이동한 만큼
+            // Ray를 modelMatrix의 역행렬로 로컬 공간으로 옮겨서 검사해야 함
+            glm::mat4 invModel = glm::inverse(objects[0].modelMatrix());
+            glm::vec3 localOrigin = glm::vec3(invModel * glm::vec4(worldRay.origin, 1.0f));
+            glm::vec3 localDir = glm::normalize(glm::vec3(invModel * glm::vec4(worldRay.direction, 0.0f)));
+            Ray localRay(localOrigin, localDir);
+
+            RayHit hit = bvh.intersect(localRay, mesh.triangles());
+
+            if (hit.hit) {
+                glm::vec3 localPoint = localRay.origin + hit.t * localRay.direction;
+                glm::vec3 worldPoint = glm::vec3(objects[0].modelMatrix() * glm::vec4(localPoint, 1.0f));
+                std::fprintf(stderr, "Pick hit: triangle[%d] t=%.3f worldPoint(%.2f, %.2f, %.2f)\n",
+                    hit.triangleIndex, hit.t, worldPoint.x, worldPoint.y, worldPoint.z);
+            } else {
+                std::fprintf(stderr, "Pick miss\n");
+            }
+        }
+
         shader.use();
-        shader.setMat4("view", camera.viewMatrix());
+        shader.setMat4("view", view);
         shader.setMat4("projection", projection);
 
         for (auto& obj : objects) {

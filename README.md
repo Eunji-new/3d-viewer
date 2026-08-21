@@ -72,9 +72,12 @@ Mesh 구조 이해 → Triangle 단위 처리 → BVH 생성 → Ray Traversal �
 - [x] 큐브로 검증: 삼각형 12개 → depth 3, node 7개(leaf 4개 × 3개씩) 트리 정상 생성 확인
 
 ### 2개월차 3주차: Ray Intersection
-- [ ] Ray 구조 정의
-- [ ] Ray vs AABB / Ray vs Triangle Intersection
-- [ ] BVH Traversal 구현, Mouse Picking과 연결
+- [x] `src/geometry/Ray` — origin/direction Ray 구조체
+- [x] `AABB::intersect` — Slab method로 Ray vs AABB 교차 검사
+- [x] `Triangle::intersect` — Möller–Trumbore로 Ray vs Triangle 교차(t/u/v) 계산
+- [x] `BVH::intersect` — 재귀 Traversal, AABB 미스 시 서브트리 스킵 + 이미 찾은 것보다 먼 박스는 진입 안 함(가지치기)
+- [x] `src/core/Picking` — 화면 좌표 → NDC → `inverse(projection*view)` 역투영으로 월드 Ray 생성
+- [x] Mouse Picking 연결 — `TAB`으로 Look 모드(시점 회전)/Pick 모드(커서 클릭) 전환, 클릭 시 오브젝트 로컬 공간으로 Ray를 변환해 회전 중에도 정확히 피킹
 
 ### 2개월차 4주차: BVH 시각화 + 성능 비교
 - [ ] BVH Node의 AABB를 화면에 표시 (Depth별 On/Off)
@@ -82,8 +85,10 @@ Mesh 구조 이해 → Triangle 단위 처리 → BVH 생성 → Ray Traversal �
 - [ ] README에 성능 결과 기록
 
 ## 조작법
-- `W` `A` `S` `D` — 이동
-- 마우스 — 시선 회전
+- `W` `A` `S` `D` — 이동 (Look 모드)
+- 마우스 — 시선 회전 (Look 모드)
+- `TAB` — Look 모드 ↔ Pick 모드 전환
+- 좌클릭 (Pick 모드) — 커서 위치로 Ray를 쏴서 오브젝트 피킹, 콘솔에 결과 출력
 - `ESC` — 종료
 
 ## 빌드
