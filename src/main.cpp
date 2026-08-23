@@ -17,6 +17,7 @@
 #include "geometry/Mesh.h"
 #include "geometry/BVH.h"
 #include "geometry/Ray.h"
+#include "geometry/Frustum.h"
 #include "io/ObjLoader.h"
 #include "scene/SceneObject.h"
 #include "scene/Scene.h"
@@ -77,6 +78,7 @@ static bool g_pickMode = false;  // false=Look 모드(시점 회전), true=Pick 
 static bool g_showBVH = true;
 static int g_bvhVisDepth = 0;
 static bool g_benchmarkRequested = false;
+static bool g_frustumTestRequested = false;
 
 // AABB(로컬 공간)의 8개 꼭짓점을 model로 변환해 12개 모서리(24개 점, GL_LINES)를 lines에 추가
 static void addBoxWireframe(std::vector<glm::vec3>& lines, const AABB& box, const glm::mat4& model) {
@@ -204,7 +206,7 @@ int main() {
     std::fprintf(stderr, "BVH depth: %d, node count: %d\n", bvh.depth(), bvh.nodeCount());
     printBVHNode(bvh.root(), 0);
     std::fprintf(stderr,
-        "-- BVH 시각화: V 켜기/끄기, [ ] 로 depth 0~%d 조절 (현재 %d) | B: BVH vs Brute Force 성능 비교 --\n",
+        "-- BVH 시각화: V 켜기/끄기, [ ] 로 depth 0~%d 조절 (현재 %d) | B: BVH vs Brute Force 성능 비교 | F: Frustum 판정 --\n",
         bvh.depth() - 1, g_bvhVisDepth);
 
     // Solar System 데모: sun(root) -> earth(child) -> moon(grandchild)
@@ -227,6 +229,7 @@ int main() {
     bool bWasPressed = false;
     bool lBracketWasPressed = false;
     bool rBracketWasPressed = false;
+    bool fWasPressed = false;
     int maxBvhDepth = bvh.depth() - 1;
 
     while (!glfwWindowShouldClose(window)) {
@@ -277,6 +280,12 @@ int main() {
         }
         bWasPressed = bPressed;
 
+        bool fPressed = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
+        if (fPressed && !fWasPressed) {
+            g_frustumTestRequested = true;
+        }
+        fWasPressed = fPressed;
+
         if (g_benchmarkRequested) {
             g_benchmarkRequested = false;
             Benchmark::runBVHComparison();  // 프레임 하나 멈추더라도 stderr로 결과 확인하는 용도라 무관
@@ -296,6 +305,28 @@ int main() {
         moon->rotation.y = glm::degrees(currentFrame) * 4.0f;
 
         glm::mat4 view = camera.viewMatrix();
+
+        if (g_frustumTestRequested) {
+            g_frustumTestRequested = false;
+
+            // clip = projection * (view * worldPos) 이니, Frustum도 그 순서를 그대로 맞춰서 뽑아야 함
+            Frustum frustum = Frustum::fromViewProjection(projection * view);
+
+            std::fprintf(stderr, "\n-- Frustum Plane 판정 (Inside=시야 안, Outside=시야 밖, Intersect=경계에 걸침) --\n");
+            for (const auto& obj : scene.objects()) {
+                glm::vec3 worldCenter = glm::vec3(obj->worldMatrix() * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+                bool centerInside = frustum.containsPoint(worldCenter);
+
+                FrustumTestResult aabbResult = frustum.testAABB(obj->worldAABB());
+                const char* aabbStr = aabbResult == FrustumTestResult::Outside ? "Outside"
+                                     : aabbResult == FrustumTestResult::Inside ? "Inside" : "Intersect";
+
+                std::fprintf(stderr, "  %-6s center=%-7s(%.2f,%.2f,%.2f)  worldAABB=%s\n",
+                    obj->name.c_str(), centerInside ? "Inside" : "Outside",
+                    worldCenter.x, worldCenter.y, worldCenter.z, aabbStr);
+            }
+            std::fprintf(stderr, "-- 판정 종료 --\n\n");
+        }
 
         if (g_pickRequested) {
             g_pickRequested = false;

@@ -116,6 +116,16 @@ Scene 구조화 → Frustum 추출 → Frustum Culling → 성능 측정/시각�
 
 **완료 조건 확인**: 여러 오브젝트(sun/earth/moon)를 Scene 단위로 관리하고, 이름으로 구분해서 각각 피킹·BVH 시각화가 개별 worldMatrix 기준으로 정확히 동작함을 확인.
 
+### 3개월차 2주차: Frustum 추출
+- [x] `src/geometry/Frustum.h` — `Plane`(normal + d, `signedDistance`) + `Frustum`(평면 6개) 구조체 정의
+- [x] `Frustum::fromViewProjection` — Projection*View 결합 행렬에서 Gribb & Hartmann 방식으로 6개 평면 방정식 추출
+  - **버그와 수정**: 처음엔 GLM의 `m[i]`(열 우선 저장이라 i번째 "열")를 그대로 썼는데, 이 알고리즘은 실제로 행(row) 조합이 필요해서 전부 틀린 평면이 나왔음. `glm::row(m, i)`로 바꿔서 해결 — `<glm/gtc/matrix_access.hpp>` 정밀 테스트(원점 view, fovy=90/aspect=1/near=1/far=10)로 Inside/Outside/Intersect 세 케이스가 이론값과 정확히 일치하는 것까지 확인
+- [x] `Plane::signedDistance` — 점이 평면 안쪽으로 얼마나 들어와 있는지, `Frustum::containsPoint` — 점이 6개 평면 전부 안쪽인지 판정
+- [x] `Frustum::testAABB` — 평면마다 "가장 유리한 꼭짓점(p-vertex)"/"가장 불리한 꼭짓점(n-vertex)"만 봐서 Outside/Inside/Intersect 판정 (8개 꼭짓점 다 안 봐도 됨)
+- [x] `F` 키로 Scene의 모든 오브젝트를 현재 카메라 Frustum 기준으로 판정해 콘솔에 출력 — 카메라를 돌려서 오브젝트가 시야 밖으로 나가면 Outside로 바뀌는 것 확인
+
+**완료 조건 확인**: 카메라의 View/Projection 행렬로부터 Frustum을 6개 Plane으로 정확히 표현하고, 점/AABB가 그 안에 있는지 판정 가능함을 확인. (아직 실제 Culling — Draw Call 스킵 — 은 다음 주차)
+
 ## 조작법
 - `W` `A` `S` `D` — 이동 (Look 모드)
 - 마우스 — 시선 회전 (Look 모드)
@@ -124,6 +134,7 @@ Scene 구조화 → Frustum 추출 → Frustum Culling → 성능 측정/시각�
 - `V` — BVH AABB 와이어프레임 표시 On/Off
 - `[` `]` — 와이어프레임으로 표시할 BVH depth 조절
 - `B` — Brute Force vs BVH 성능 비교 벤치마크 실행 (콘솔에 결과 출력)
+- `F` — 현재 카메라 Frustum 기준으로 Scene의 모든 오브젝트를 Inside/Outside/Intersect 판정 (콘솔에 결과 출력)
 - `ESC` — 종료
 
 ## 빌드
