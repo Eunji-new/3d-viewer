@@ -8,6 +8,11 @@ void Shader::setMat4(const char* name, const glm::mat4& mat) const {
     glUniformMatrix4fv(location, 1, GL_FALSE, glm::value_ptr(mat));
 }
 
+void Shader::setVec3(const char* name, const glm::vec3& v) const {
+    int location = glGetUniformLocation(m_id, name);
+    glUniform3fv(location, 1, glm::value_ptr(v));
+}
+
 Shader::Shader(const char* vertexSrc, const char* fragmentSrc) {
     unsigned int vs = compile(GL_VERTEX_SHADER, vertexSrc);
     unsigned int fs = compile(GL_FRAGMENT_SHADER, fragmentSrc);

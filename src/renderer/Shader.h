@@ -10,6 +10,7 @@ void use() const;
 unsigned int id() const {return m_id;}
 
     void setMat4(const char* name, const glm::mat4& mat) const;
+    void setVec3(const char* name, const glm::vec3& v) const;
 
 private:
     unsigned int m_id;

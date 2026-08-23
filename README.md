@@ -80,15 +80,33 @@ Mesh 구조 이해 → Triangle 단위 처리 → BVH 생성 → Ray Traversal �
 - [x] Mouse Picking 연결 — `TAB`으로 Look 모드(시점 회전)/Pick 모드(커서 클릭) 전환, 클릭 시 오브젝트 로컬 공간으로 Ray를 변환해 회전 중에도 정확히 피킹
 
 ### 2개월차 4주차: BVH 시각화 + 성능 비교
-- [ ] BVH Node의 AABB를 화면에 표시 (Depth별 On/Off)
-- [ ] Brute Force Ray Test 구현 + BVH 방식과 탐색 시간 비교
-- [ ] README에 성능 결과 기록
+- [x] `src/renderer/DebugDraw` — 색상 하나로 그리는 GL_LINES 렌더러 (AABB 와이어프레임용)
+- [x] `BVH::collectAABBsAtDepth` — 지정한 depth의 노드 AABB들을 모음 (그 전에 leaf가 나오면 leaf도 포함)
+- [x] `V`로 BVH AABB 와이어프레임 On/Off, `[` `]`로 표시할 depth 조절 — 오브젝트가 회전해도 매 프레임 modelMatrix로 박스를 다시 변환해서 그림
+- [x] `BVH::bruteForceIntersect` — BVH 없이 모든 Triangle을 선형 순회하는 기준선 구현
+- [x] `src/core/Benchmark` — `B` 키로 실행, 삼각형 12~100,000개 케이스에서 Ray 2000개를 브루트포스/BVH 각각으로 쏴서 시간 비교 (cube.obj는 12개뿐이라 무작위로 흩뿌린 삼각형 세트를 합성해 규모를 키움)
+- [x] README에 성능 결과 기록 (아래 표)
+
+**성능 비교 결과** (Ray 2,000개 기준, Apple Silicon, Release 빌드 아님):
+
+| 삼각형 수 | Brute Force | BVH | Speedup |
+|---|---|---|---|
+| 12 (cube.obj 규모) | 1.5ms | 1.2ms | x1.30 |
+| 100 | 11.9ms | 5.6ms | x2.13 |
+| 1,000 | 118.3ms | 14.6ms | x8.08 |
+| 10,000 | 1,211.7ms | 35.0ms | x34.61 |
+| 100,000 | 12,035.8ms | 79.0ms | x152.27 |
+
+Brute Force는 삼각형 수에 비례해 선형으로 느려지고(O(n)), BVH는 트리 depth(log n)만큼만 내려가며 가지치기하므로 훨씬 완만하게 증가한다. 삼각형이 적을 땐(cube.obj의 12개) BVH를 만들고 순회하는 오버헤드가 이점을 거의 상쇄해서 차이가 크지 않지만(x1.3), 삼각형이 늘어날수록 격차가 기하급수적으로 벌어진다(10만 개에서 x152) — Success Condition에서 요구한 "탐색 성능 비교"가 실측으로 확인됨.
 
 ## 조작법
 - `W` `A` `S` `D` — 이동 (Look 모드)
 - 마우스 — 시선 회전 (Look 모드)
 - `TAB` — Look 모드 ↔ Pick 모드 전환
 - 좌클릭 (Pick 모드) — 커서 위치로 Ray를 쏴서 오브젝트 피킹, 콘솔에 결과 출력
+- `V` — BVH AABB 와이어프레임 표시 On/Off
+- `[` `]` — 와이어프레임으로 표시할 BVH depth 조절
+- `B` — Brute Force vs BVH 성능 비교 벤치마크 실행 (콘솔에 결과 출력)
 - `ESC` — 종료
 
 ## 빌드

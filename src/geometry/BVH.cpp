@@ -97,3 +97,39 @@ void BVH::traverse(
     traverse(node->left.get(), ray, triangles, best);
     traverse(node->right.get(), ray, triangles, best);
 }
+
+std::vector<AABB> BVH::collectAABBsAtDepth(int targetDepth) const {
+    std::vector<AABB> out;
+    collectAABBsAtDepth(m_root.get(), 0, targetDepth, out);
+    return out;
+}
+
+void BVH::collectAABBsAtDepth(
+    const BVHNode* node,
+    int currentDepth,
+    int targetDepth,
+    std::vector<AABB>& out)
+{
+    if (!node) return;
+
+    if (currentDepth == targetDepth || node->isLeaf()) {
+        out.push_back(node->aabb);
+        return;
+    }
+
+    collectAABBsAtDepth(node->left.get(), currentDepth + 1, targetDepth, out);
+    collectAABBsAtDepth(node->right.get(), currentDepth + 1, targetDepth, out);
+}
+
+RayHit BVH::bruteForceIntersect(const Ray& ray, const std::vector<Triangle>& triangles) {
+    RayHit best;
+    for (size_t idx = 0; idx < triangles.size(); ++idx) {
+        float t, u, v;
+        if (triangles[idx].intersect(ray, t, u, v) && t < best.t) {
+            best.hit = true;
+            best.t = t;
+            best.triangleIndex = (int)idx;
+        }
+    }
+    return best;
+}

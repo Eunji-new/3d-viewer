@@ -32,8 +32,10 @@ configure_file(
 add_executable(viewer
   src/main.cpp
   src/renderer/Shader.cpp
+  src/renderer/DebugDraw.cpp
   src/core/Camera.cpp
   src/core/Picking.cpp
+  src/core/Benchmark.cpp
   src/geometry/Mesh.cpp
   src/geometry/BVH.cpp
   src/io/ObjLoader.cpp

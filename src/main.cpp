@@ -9,8 +9,10 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "renderer/Shader.h"
+#include "renderer/DebugDraw.h"
 #include "core/Camera.h"
 #include "core/Picking.h"
+#include "core/Benchmark.h"
 #include "geometry/Mesh.h"
 #include "geometry/BVH.h"
 #include "geometry/Ray.h"
@@ -40,6 +42,29 @@ void main() {
 }
 )";
 
+static const char* kDebugVertexSrc = R"(
+#version 330 core
+layout (location = 0) in vec3 aPos;
+
+uniform mat4 view;
+uniform mat4 projection;
+
+void main() {
+    gl_Position = projection * view * vec4(aPos, 1.0);
+}
+)";
+
+static const char* kDebugFragmentSrc = R"(
+#version 330 core
+out vec4 FragColor;
+
+uniform vec3 color;
+
+void main() {
+    FragColor = vec4(color, 1.0);
+}
+)";
+
 // 마우스 콜백은 멤버 함수가 아니라 일반 함수여야 해서, 카메라를 전역 포인터로 접근
 static Camera* g_camera = nullptr;
 static float g_lastX = 640.0f;
@@ -47,6 +72,31 @@ static float g_lastY = 360.0f;
 static bool g_firstMouse = true;
 static bool g_pickRequested = false;
 static bool g_pickMode = false;  // false=Look 모드(시점 회전), true=Pick 모드(커서로 클릭)
+static bool g_showBVH = true;
+static int g_bvhVisDepth = 0;
+static bool g_benchmarkRequested = false;
+
+// AABB(로컬 공간)의 8개 꼭짓점을 model로 변환해 12개 모서리(24개 점, GL_LINES)를 lines에 추가
+static void addBoxWireframe(std::vector<glm::vec3>& lines, const AABB& box, const glm::mat4& model) {
+    glm::vec3 local[8] = {
+        {box.min.x, box.min.y, box.min.z}, {box.max.x, box.min.y, box.min.z},
+        {box.max.x, box.max.y, box.min.z}, {box.min.x, box.max.y, box.min.z},
+        {box.min.x, box.min.y, box.max.z}, {box.max.x, box.min.y, box.max.z},
+        {box.max.x, box.max.y, box.max.z}, {box.min.x, box.max.y, box.max.z},
+    };
+    glm::vec3 world[8];
+    for (int i = 0; i < 8; ++i) world[i] = glm::vec3(model * glm::vec4(local[i], 1.0f));
+
+    static const int edges[12][2] = {
+        {0,1},{1,2},{2,3},{3,0},  // 아래 면
+        {4,5},{5,6},{6,7},{7,4},  // 위 면
+        {0,4},{1,5},{2,6},{3,7},  // 세로 기둥
+    };
+    for (auto& e : edges) {
+        lines.push_back(world[e[0]]);
+        lines.push_back(world[e[1]]);
+    }
+}
 
 static void printBVHNode(const BVHNode* node, int depth) {
     if (!node) return;
@@ -121,6 +171,8 @@ int main() {
     glfwSetMouseButtonCallback(window, mouseButtonCallback);
 
     Shader shader(kVertexSrc, kFragmentSrc);
+    Shader debugShader(kDebugVertexSrc, kDebugFragmentSrc);
+    DebugDraw bvhDebugDraw;
 
     std::vector<Vertex> vertices;
     std::vector<unsigned int> indices;
@@ -149,6 +201,9 @@ int main() {
     BVH bvh(mesh.triangles());
     std::fprintf(stderr, "BVH depth: %d, node count: %d\n", bvh.depth(), bvh.nodeCount());
     printBVHNode(bvh.root(), 0);
+    std::fprintf(stderr,
+        "-- BVH 시각화: V 켜기/끄기, [ ] 로 depth 0~%d 조절 (현재 %d) | B: BVH vs Brute Force 성능 비교 --\n",
+        bvh.depth() - 1, g_bvhVisDepth);
 
     std::vector<SceneObject> objects;
     objects.emplace_back(&mesh);
@@ -158,6 +213,11 @@ int main() {
 
     float lastFrame = 0.0f;
     bool tabWasPressed = false;
+    bool vWasPressed = false;
+    bool bWasPressed = false;
+    bool lBracketWasPressed = false;
+    bool rBracketWasPressed = false;
+    int maxBvhDepth = bvh.depth() - 1;
 
     while (!glfwWindowShouldClose(window)) {
         float currentFrame = (float)glfwGetTime();
@@ -178,6 +238,39 @@ int main() {
                                              : "-- Look 모드: 마우스로 시점 회전 --\n");
         }
         tabWasPressed = tabPressed;
+
+        // V: BVH 와이어프레임 On/Off, [ ]: 표시할 depth 조절, B: 성능 비교 벤치마크 실행
+        bool vPressed = glfwGetKey(window, GLFW_KEY_V) == GLFW_PRESS;
+        if (vPressed && !vWasPressed) {
+            g_showBVH = !g_showBVH;
+            std::fprintf(stderr, "BVH 시각화: %s (depth=%d)\n", g_showBVH ? "ON" : "OFF", g_bvhVisDepth);
+        }
+        vWasPressed = vPressed;
+
+        bool lBracketPressed = glfwGetKey(window, GLFW_KEY_LEFT_BRACKET) == GLFW_PRESS;
+        if (lBracketPressed && !lBracketWasPressed && g_bvhVisDepth > 0) {
+            --g_bvhVisDepth;
+            std::fprintf(stderr, "BVH 시각화 depth: %d\n", g_bvhVisDepth);
+        }
+        lBracketWasPressed = lBracketPressed;
+
+        bool rBracketPressed = glfwGetKey(window, GLFW_KEY_RIGHT_BRACKET) == GLFW_PRESS;
+        if (rBracketPressed && !rBracketWasPressed && g_bvhVisDepth < maxBvhDepth) {
+            ++g_bvhVisDepth;
+            std::fprintf(stderr, "BVH 시각화 depth: %d\n", g_bvhVisDepth);
+        }
+        rBracketWasPressed = rBracketPressed;
+
+        bool bPressed = glfwGetKey(window, GLFW_KEY_B) == GLFW_PRESS;
+        if (bPressed && !bWasPressed) {
+            g_benchmarkRequested = true;
+        }
+        bWasPressed = bPressed;
+
+        if (g_benchmarkRequested) {
+            g_benchmarkRequested = false;
+            Benchmark::runBVHComparison();  // 프레임 하나 멈추더라도 stderr로 결과 확인하는 용도라 무관
+        }
 
         if (!g_pickMode) {
             camera.processKeyboard(window, deltaTime);
@@ -223,6 +316,26 @@ int main() {
         for (auto& obj : objects) {
             shader.setMat4("model", obj.modelMatrix());
             obj.mesh->draw();
+        }
+
+        if (g_showBVH) {
+            // BVH는 mesh 로컬 공간 트리라, 화면에 그리려면 각 노드 AABB를 오브젝트의 modelMatrix로 옮겨야 함
+            std::vector<glm::vec3> lines;
+            std::vector<AABB> boxes = bvh.collectAABBsAtDepth(g_bvhVisDepth);
+            for (const AABB& b : boxes) {
+                addBoxWireframe(lines, b, objects[0].modelMatrix());
+            }
+
+            debugShader.use();
+            debugShader.setMat4("view", view);
+            debugShader.setMat4("projection", projection);
+            debugShader.setVec3("color", glm::vec3(0.2f, 1.0f, 0.4f));
+
+            // depth 0 박스는 큐브 표면과 딱 맞물려서 depth test로 가려지므로(z-fighting), 항상 위에 그림
+            glDisable(GL_DEPTH_TEST);
+            bvhDebugDraw.setLines(lines);
+            bvhDebugDraw.draw();
+            glEnable(GL_DEPTH_TEST);
         }
 
         glfwSwapBuffers(window);

@@ -36,6 +36,13 @@ public:
 
     RayHit intersect(const Ray& ray, const std::vector<Triangle>& triangles) const;
 
+    // targetDepth의 노드 AABB를 모아서 반환 (시각화용). root가 depth 0.
+    // 그 depth에 도달하기 전에 leaf가 나오면(트리가 불균형해서) 그 leaf도 포함시킴.
+    std::vector<AABB> collectAABBsAtDepth(int targetDepth) const;
+
+    // BVH 없이 모든 Triangle을 순회하는 선형 탐색 — BVH와의 탐색 성능 비교 기준선
+    static RayHit bruteForceIntersect(const Ray& ray, const std::vector<Triangle>& triangles);
+
 private:
     std::unique_ptr<BVHNode> m_root;
 
@@ -55,4 +62,10 @@ private:
         const Ray& ray,
         const std::vector<Triangle>& triangles,
         RayHit& best);
+
+    static void collectAABBsAtDepth(
+        const BVHNode* node,
+        int currentDepth,
+        int targetDepth,
+        std::vector<AABB>& out);
 };
