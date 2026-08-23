@@ -3,6 +3,7 @@
 #include <OpenGL/gl3.h>
 #include <GLFW/glfw3.h>
 #include <cstdio>
+#include <limits>
 #include <string>
 
 #include <glm/glm.hpp>
@@ -18,6 +19,7 @@
 #include "geometry/Ray.h"
 #include "io/ObjLoader.h"
 #include "scene/SceneObject.h"
+#include "scene/Scene.h"
 #include "Config.h"
 
 static const char* kVertexSrc = R"(
@@ -163,7 +165,7 @@ int main() {
     glfwSwapInterval(1);
     glEnable(GL_DEPTH_TEST);  // 큐브는 뒷면이 앞면을 가리면 안 되므로 깊이 테스트 필요
 
-    Camera camera(glm::vec3(0.0f, 0.0f, 3.0f));
+    Camera camera(glm::vec3(0.0f, 0.0f, 9.0f));
     g_camera = &camera;
 
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
@@ -205,8 +207,16 @@ int main() {
         "-- BVH 시각화: V 켜기/끄기, [ ] 로 depth 0~%d 조절 (현재 %d) | B: BVH vs Brute Force 성능 비교 --\n",
         bvh.depth() - 1, g_bvhVisDepth);
 
-    std::vector<SceneObject> objects;
-    objects.emplace_back(&mesh);
+    // Solar System 데모: sun(root) -> earth(child) -> moon(grandchild)
+    // 각자 로컬 좌표는 부모 기준 고정 오프셋이고, 부모가 회전하면 자식이 그 축을 따라 함께 도는 걸로
+    // Transform Hierarchy(Local -> World)를 눈으로 확인한다.
+    Scene scene;
+    SceneObject* sun = scene.addObject(&mesh, nullptr,
+        glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.6f), "sun");
+    SceneObject* earth = scene.addObject(&mesh, sun,
+        glm::vec3(2.2f, 0.0f, 0.0f), glm::vec3(0.0f), glm::vec3(0.5f), "earth");
+    SceneObject* moon = scene.addObject(&mesh, earth,
+        glm::vec3(1.0f, 0.0f, 0.0f), glm::vec3(0.0f), glm::vec3(0.3f), "moon");
 
     // Projection: 원근 투영, 시야각 45도, 창 비율(1280:720)
     glm::mat4 projection = glm::perspective(glm::radians(45.0f), 1280.0f / 720.0f, 0.1f, 100.0f);
@@ -279,7 +289,11 @@ int main() {
         glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        objects[0].rotation.y = glm::degrees(currentFrame);  // 매 프레임 y축 기준으로 계속 회전
+        // 부모가 회전하면 로컬 오프셋만큼 떨어진 자식이 worldMatrix()로 함께 도는 것 = 공전.
+        // 각자 자기 축(rotation.y)도 돌려서 자전까지 겹쳐 보이게 함.
+        sun->rotation.y = glm::degrees(currentFrame) * 0.5f;
+        earth->rotation.y = glm::degrees(currentFrame) * 2.0f;
+        moon->rotation.y = glm::degrees(currentFrame) * 4.0f;
 
         glm::mat4 view = camera.viewMatrix();
 
@@ -290,20 +304,39 @@ int main() {
             glfwGetCursorPos(window, &cursorX, &cursorY);
             Ray worldRay = Picking::screenPointToRay(cursorX, cursorY, 1280, 720, view, projection);
 
-            // BVH는 mesh 로컬 좌표로 만들어져 있으므로, 오브젝트가 회전/이동한 만큼
-            // Ray를 modelMatrix의 역행렬로 로컬 공간으로 옮겨서 검사해야 함
-            glm::mat4 invModel = glm::inverse(objects[0].modelMatrix());
-            glm::vec3 localOrigin = glm::vec3(invModel * glm::vec4(worldRay.origin, 1.0f));
-            glm::vec3 localDir = glm::normalize(glm::vec3(invModel * glm::vec4(worldRay.direction, 0.0f)));
-            Ray localRay(localOrigin, localDir);
+            // Scene의 오브젝트마다 Ray를 각자의 worldMatrix 역행렬로 로컬 공간으로 옮겨 검사하고,
+            // 그중 World 공간 기준으로 가장 가까운 히트를 고른다. (오브젝트마다 scale이 달라
+            // local t를 그대로 비교하면 안 되고, worldPoint까지 변환한 뒤 거리로 비교해야 함)
+            SceneObject* bestObject = nullptr;
+            int bestTriangleIndex = -1;
+            glm::vec3 bestWorldPoint(0.0f);
+            float bestWorldT = std::numeric_limits<float>::max();
 
-            RayHit hit = bvh.intersect(localRay, mesh.triangles());
+            for (const auto& obj : scene.objects()) {
+                glm::mat4 model = obj->worldMatrix();
+                glm::mat4 invModel = glm::inverse(model);
+                glm::vec3 localOrigin = glm::vec3(invModel * glm::vec4(worldRay.origin, 1.0f));
+                glm::vec3 localDir = glm::normalize(glm::vec3(invModel * glm::vec4(worldRay.direction, 0.0f)));
+                Ray localRay(localOrigin, localDir);
 
-            if (hit.hit) {
+                RayHit hit = bvh.intersect(localRay, mesh.triangles());
+                if (!hit.hit) continue;
+
                 glm::vec3 localPoint = localRay.origin + hit.t * localRay.direction;
-                glm::vec3 worldPoint = glm::vec3(objects[0].modelMatrix() * glm::vec4(localPoint, 1.0f));
-                std::fprintf(stderr, "Pick hit: triangle[%d] t=%.3f worldPoint(%.2f, %.2f, %.2f)\n",
-                    hit.triangleIndex, hit.t, worldPoint.x, worldPoint.y, worldPoint.z);
+                glm::vec3 worldPoint = glm::vec3(model * glm::vec4(localPoint, 1.0f));
+                float worldT = glm::length(worldPoint - worldRay.origin);
+
+                if (worldT < bestWorldT) {
+                    bestWorldT = worldT;
+                    bestObject = obj.get();
+                    bestTriangleIndex = hit.triangleIndex;
+                    bestWorldPoint = worldPoint;
+                }
+            }
+
+            if (bestObject) {
+                std::fprintf(stderr, "Pick hit: object=%s triangle[%d] worldPoint(%.2f, %.2f, %.2f)\n",
+                    bestObject->name.c_str(), bestTriangleIndex, bestWorldPoint.x, bestWorldPoint.y, bestWorldPoint.z);
             } else {
                 std::fprintf(stderr, "Pick miss\n");
             }
@@ -313,17 +346,19 @@ int main() {
         shader.setMat4("view", view);
         shader.setMat4("projection", projection);
 
-        for (auto& obj : objects) {
-            shader.setMat4("model", obj.modelMatrix());
-            obj.mesh->draw();
+        for (const auto& obj : scene.objects()) {
+            shader.setMat4("model", obj->worldMatrix());
+            obj->mesh->draw();
         }
 
         if (g_showBVH) {
-            // BVH는 mesh 로컬 공간 트리라, 화면에 그리려면 각 노드 AABB를 오브젝트의 modelMatrix로 옮겨야 함
+            // BVH는 mesh 로컬 공간 트리라, 화면에 그리려면 각 노드 AABB를 오브젝트마다 worldMatrix로 옮겨야 함
             std::vector<glm::vec3> lines;
             std::vector<AABB> boxes = bvh.collectAABBsAtDepth(g_bvhVisDepth);
-            for (const AABB& b : boxes) {
-                addBoxWireframe(lines, b, objects[0].modelMatrix());
+            for (const auto& obj : scene.objects()) {
+                for (const AABB& b : boxes) {
+                    addBoxWireframe(lines, b, obj->worldMatrix());
+                }
             }
 
             debugShader.use();

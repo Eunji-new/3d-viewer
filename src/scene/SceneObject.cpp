@@ -20,9 +20,14 @@ glm::mat4 SceneObject::modelMatrix() const {
     return model;
 }
 
+glm::mat4 SceneObject::worldMatrix() const {
+    // 부모가 있으면 부모의 World 행렬에 내 Local 행렬을 곱해서 누적 (Local -> World)
+    return parent ? parent->worldMatrix() * modelMatrix() : modelMatrix();
+}
+
 AABB SceneObject::worldAABB() const {
     const AABB& local = mesh->aabb();
-    glm::mat4 model = modelMatrix();
+    glm::mat4 model = worldMatrix();
 
     // 로컬 AABB의 꼭짓점 8개를 전부 변환해서, 그 결과의 min/max를 새로 구함
     // (회전이 들어가면 변환된 상자가 축에 안 맞을 수 있어서, 꼭짓점 8개를 다 봐야 함)

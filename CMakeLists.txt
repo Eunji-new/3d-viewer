@@ -40,6 +40,7 @@ add_executable(viewer
   src/geometry/BVH.cpp
   src/io/ObjLoader.cpp
   src/scene/SceneObject.cpp
+  src/scene/Scene.cpp
 )
 
 target_link_libraries(viewer PRIVATE glfw glm::glm)

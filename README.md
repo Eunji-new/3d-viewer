@@ -99,6 +99,23 @@ Mesh 구조 이해 → Triangle 단위 처리 → BVH 생성 → Ray Traversal �
 
 Brute Force는 삼각형 수에 비례해 선형으로 느려지고(O(n)), BVH는 트리 depth(log n)만큼만 내려가며 가지치기하므로 훨씬 완만하게 증가한다. 삼각형이 적을 땐(cube.obj의 12개) BVH를 만들고 순회하는 오버헤드가 이점을 거의 상쇄해서 차이가 크지 않지만(x1.3), 삼각형이 늘어날수록 격차가 기하급수적으로 벌어진다(10만 개에서 x152) — Success Condition에서 요구한 "탐색 성능 비교"가 실측으로 확인됨.
 
+## Month 03 목표
+Scene 구조화 → Frustum 추출 → Frustum Culling → 성능 측정/시각화
+
+**Success Condition**: Scene에 수백 개 오브젝트를 배치했을 때 Frustum 밖 오브젝트는 그려지지 않고, Culling On/Off의 FPS·Draw Call 차이를 비교해서 보여줄 수 있다.
+
+이번 달도 Occlusion Culling 실제 구현·LOD·GPU-driven Culling은 동시에 시작하지 않는다 — Frustum Culling을 직접 구현하고 성능 차이를 측정하는 데 집중한다 (공부 30% / 구현 70%).
+
+### 3개월차 1주차: Scene 구조화
+- [x] `SceneObject`에 `parent`/`children`(비소유) 추가 — Transform Hierarchy
+- [x] `SceneObject::worldMatrix()` — 부모 체인을 따라 `modelMatrix()`를 누적 (Local → World), 기존 `modelMatrix()`는 부모 기준 Local 행렬로 남김
+- [x] `Scene` 클래스 — `std::vector<std::unique_ptr<SceneObject>>`로 소유, `addObject(mesh, parent, position, rotation, scale, name)`으로 등록
+  - `unique_ptr`로 담은 이유: `vector`가 재할당돼도 `unique_ptr`가 가리키는 실제 객체 주소는 안 바뀌어서, 서로를 가리키는 parent/children 포인터가 안전함
+- [x] Solar System 데모로 검증 — `sun`(root) → `earth`(child) → `moon`(grandchild), 각자 로컬 오프셋은 고정하고 부모만 회전시켜서 자식이 자동으로 공전하는 걸 확인 (Local→World 누적이 실제로 도는 것으로 눈에 보임)
+- [x] Pick/BVH 시각화를 `objects[0]` 하나가 아니라 `scene.objects()` 전체 순회로 확장 — Pick은 오브젝트마다 scale이 달라 로컬 t를 그대로 비교할 수 없어서, worldPoint까지 변환한 뒤 World 공간 거리로 가장 가까운 히트를 고름
+
+**완료 조건 확인**: 여러 오브젝트(sun/earth/moon)를 Scene 단위로 관리하고, 이름으로 구분해서 각각 피킹·BVH 시각화가 개별 worldMatrix 기준으로 정확히 동작함을 확인.
+
 ## 조작법
 - `W` `A` `S` `D` — 이동 (Look 모드)
 - 마우스 — 시선 회전 (Look 모드)
